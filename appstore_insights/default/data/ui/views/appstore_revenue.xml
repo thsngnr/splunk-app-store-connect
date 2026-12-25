@@ -53,60 +53,75 @@
         "query": "`appstore_apps` | stats count by app_name | fields app_name"
       }
     },
-    "ds_1": {
+    "ds_base": {
       "type": "ds.search",
+      "name": "Shared data",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" (kind=\"Purchase\" OR proceeds_local!=0) | eval paid=if(proceeds_local!=0, units, 0), refunded=if(units<0, abs(units), 0) | fillnull value=\"-\" title country_code currency_of_proceeds | bin _time span=1d | stats sum(units) as units sum(paid) as paid sum(refunded) as refunded sum(proceeds_local) as proceeds_local sum(proceeds_usd) as proceeds_usd latest(usd_rate) as usd_rate by _time app title country_code currency_of_proceeds"
+      }
+    },
+    "ds_1": {
+      "type": "ds.chain",
       "name": "Proceeds (USD)",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" proceeds_local!=0 | stats sum(proceeds_usd) as n | fillnull n"
+        "extend": "ds_base",
+        "query": "| stats sum(proceeds_usd) as n count as rows | eval n=coalesce(n, 0) | fields n"
       }
     },
     "ds_2": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Paid units",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" proceeds_local!=0 | stats sum(units) as n | fillnull n"
+        "extend": "ds_base",
+        "query": "| stats sum(paid) as n count as rows | eval n=coalesce(n, 0) | fields n"
       }
     },
     "ds_3": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Countries with proceeds",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" proceeds_local!=0 | stats dc(country_code) as n"
+        "extend": "ds_base",
+        "query": "| search paid!=0 | stats dc(country_code) as n"
       }
     },
     "ds_4": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Refunded units",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" units<0 | stats sum(units) as n | eval n=abs(n) | fillnull n"
+        "extend": "ds_base",
+        "query": "| stats sum(refunded) as n count as rows | eval n=coalesce(n, 0) | fields n"
       }
     },
     "ds_5": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Proceeds per day by app (USD)",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" proceeds_local!=0 | timechart span=1d limit=7 sum(proceeds_usd) by app | fillnull"
+        "extend": "ds_base",
+        "query": "| search paid!=0 | timechart span=1d limit=7 sum(proceeds_usd) by app | fillnull"
       }
     },
     "ds_6": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Products",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" (kind=\"Purchase\" OR proceeds_local!=0) | stats sum(units) as units sum(proceeds_usd) as proceeds by app title | eval proceeds=round(proceeds, 2) | sort - proceeds | rename app as App title as Product units as Units proceeds as \"Proceeds (USD)\""
+        "extend": "ds_base",
+        "query": "| stats sum(units) as units sum(proceeds_usd) as proceeds by app title | eval proceeds=round(proceeds, 2) | sort - proceeds | rename app as App title as Product units as Units proceeds as \"Proceeds (USD)\""
       }
     },
     "ds_7": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Countries by proceeds (USD)",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" proceeds_local!=0 | stats sum(proceeds_usd) as proceeds by country_code | sort 10 - proceeds | eval proceeds=round(proceeds, 2) | rename proceeds as \"Proceeds (USD)\""
+        "extend": "ds_base",
+        "query": "| search paid!=0 | stats sum(proceeds_usd) as proceeds by country_code | sort 10 - proceeds | eval proceeds=round(proceeds, 2) | rename proceeds as \"Proceeds (USD)\""
       }
     },
     "ds_8": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Proceeds by currency",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" proceeds_local!=0 | stats sum(units) as units sum(proceeds_local) as local latest(usd_rate) as rate sum(proceeds_usd) as usd by currency_of_proceeds | eval local=round(local, 2), usd=round(usd, 2) | sort - usd | rename currency_of_proceeds as Currency units as Units local as Proceeds rate as \"USD rate\" usd as \"Proceeds (USD)\""
+        "extend": "ds_base",
+        "query": "| search paid!=0 | stats sum(paid) as units sum(proceeds_local) as local latest(usd_rate) as rate sum(proceeds_usd) as usd by currency_of_proceeds | eval local=round(local, 2), usd=round(usd, 2) | sort - usd | rename currency_of_proceeds as Currency units as Units local as Proceeds rate as \"USD rate\" usd as \"Proceeds (USD)\""
       }
     }
   },
@@ -131,7 +146,7 @@
           }
         }
       ],
-      "description": "Estimate: converted with the exchange rates in the lookup appstore_currency_rates."
+      "description": "Estimate from stored exchange rates"
     },
     "viz_2": {
       "type": "splunk.singlevalue",
@@ -194,6 +209,8 @@
       "type": "splunk.column",
       "title": "Proceeds per day by app (USD)",
       "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
         "legendDisplay": "bottom",
         "seriesColors": [
           "#257de0",
@@ -219,7 +236,7 @@
           }
         }
       ],
-      "description": "Estimate: converted with the exchange rates in the lookup appstore_currency_rates."
+      "description": "Estimate from stored exchange rates"
     },
     "viz_6": {
       "type": "splunk.table",
@@ -244,6 +261,8 @@
       "type": "splunk.bar",
       "title": "Countries by proceeds (USD)",
       "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
         "legendDisplay": "off",
         "seriesColors": [
           "#257de0",

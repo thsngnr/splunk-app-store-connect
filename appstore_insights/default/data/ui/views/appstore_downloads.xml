@@ -53,53 +53,67 @@
         "query": "`appstore_apps` | stats count by app_name | fields app_name"
       }
     },
-    "ds_1": {
+    "ds_base": {
       "type": "ds.search",
+      "name": "Shared data",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" kind IN (\"First download\", \"Redownload\", \"Update\") | fillnull value=\"-\" country_code device version | bin _time span=1d | stats sum(units) as units max(report_date) as report_date by _time app kind country_code device version"
+      }
+    },
+    "ds_1": {
+      "type": "ds.chain",
       "name": "First downloads",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" kind=\"First download\" | stats sum(units) as n | fillnull n"
+        "extend": "ds_base",
+        "query": "| search kind=\"First download\" | stats sum(units) as n count as rows | eval n=coalesce(n, 0) | fields n"
       }
     },
     "ds_2": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Redownloads",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" kind=\"Redownload\" | stats sum(units) as n | fillnull n"
+        "extend": "ds_base",
+        "query": "| search kind=\"Redownload\" | stats sum(units) as n count as rows | eval n=coalesce(n, 0) | fields n"
       }
     },
     "ds_3": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Updates",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" kind=\"Update\" | stats sum(units) as n | fillnull n"
+        "extend": "ds_base",
+        "query": "| search kind=\"Update\" | stats sum(units) as n count as rows | eval n=coalesce(n, 0) | fields n"
       }
     },
     "ds_4": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "First downloads per day by app",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" kind=\"First download\" | timechart span=1d limit=7 sum(units) by app | fillnull"
+        "extend": "ds_base",
+        "query": "| search kind=\"First download\" | timechart span=1d limit=7 sum(units) by app | fillnull"
       }
     },
     "ds_5": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Countries",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" kind=\"First download\" | stats sum(units) as \"First downloads\" by country_code | sort 15 - \"First downloads\""
+        "extend": "ds_base",
+        "query": "| search kind=\"First download\" | stats sum(units) as \"First downloads\" by country_code | sort 15 - \"First downloads\""
       }
     },
     "ds_6": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Devices",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" kind=\"First download\" | stats sum(units) as \"First downloads\" by device | sort - \"First downloads\""
+        "extend": "ds_base",
+        "query": "| search kind=\"First download\" | stats sum(units) as \"First downloads\" by device | sort - \"First downloads\""
       }
     },
     "ds_7": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "App versions",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" kind IN (\"First download\", \"Redownload\", \"Update\") | eval first=if(kind=\"First download\", units, 0), again=if(kind=\"Redownload\", units, 0), updates=if(kind=\"Update\", units, 0) | stats sum(first) as first sum(again) as again sum(updates) as updates max(report_date) as last by app version | sort app - last - version | rename app as App version as Version first as \"First downloads\" again as Redownloads updates as Updates last as \"Last day\""
+        "extend": "ds_base",
+        "query": "| eval first=if(kind=\"First download\", units, 0), again=if(kind=\"Redownload\", units, 0), updates=if(kind=\"Update\", units, 0), purchases=if(kind=\"Purchase\", units, 0) | stats sum(first) as first sum(again) as again sum(updates) as updates max(report_date) as last by app version | sort 0 app - last - version | rename app as App version as Version first as \"First downloads\" again as Redownloads updates as Updates last as \"Last day\""
       }
     }
   },
@@ -165,6 +179,8 @@
       "type": "splunk.column",
       "title": "First downloads per day by app",
       "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
         "legendDisplay": "bottom",
         "seriesColors": [
           "#257de0",
@@ -195,6 +211,8 @@
       "type": "splunk.bar",
       "title": "Countries",
       "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
         "legendDisplay": "off",
         "seriesColors": [
           "#257de0",
@@ -224,6 +242,8 @@
       "type": "splunk.bar",
       "title": "Devices",
       "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
         "legendDisplay": "off",
         "seriesColors": [
           "#257de0",

@@ -53,39 +53,51 @@
         "query": "`appstore_apps` | stats count by app_name | fields app_name"
       }
     },
-    "ds_1": {
+    "ds_base": {
       "type": "ds.search",
+      "name": "Shared data",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" | append [search `appstore_ads(campaign)` | search app=\"$app$\" | eval kind=\"Ad\"] | fillnull value=\"-\" country_code | bin _time span=1d | stats sum(units) as units sum(proceeds_usd) as proceeds_usd sum(spend_usd) as spend_usd sum(total_installs) as total_installs by _time app kind country_code"
+      }
+    },
+    "ds_1": {
+      "type": "ds.chain",
       "name": "First downloads",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" kind=\"First download\" | stats sum(units) as n | fillnull n"
+        "extend": "ds_base",
+        "query": "| search kind=\"First download\" | stats sum(units) as n count as rows | eval n=coalesce(n, 0) | fields n"
       }
     },
     "ds_2": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Proceeds (USD)",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" | stats sum(proceeds_usd) as n | fillnull n"
+        "extend": "ds_base",
+        "query": "| stats sum(proceeds_usd) as n count as rows | eval n=coalesce(n, 0) | fields n"
       }
     },
     "ds_3": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Purchases",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" kind=\"Purchase\" | stats sum(units) as n | fillnull n"
+        "extend": "ds_base",
+        "query": "| search kind=\"Purchase\" | stats sum(units) as n count as rows | eval n=coalesce(n, 0) | fields n"
       }
     },
     "ds_4": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Ad spend (USD)",
       "options": {
-        "query": "`appstore_ads(campaign)` | search app=\"$app$\" | stats sum(spend_usd) as n | fillnull n"
+        "extend": "ds_base",
+        "query": "| stats sum(spend_usd) as n count as rows | eval n=coalesce(n, 0) | fields n"
       }
     },
     "ds_5": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Installs from ads",
       "options": {
-        "query": "`appstore_ads(campaign)` | search app=\"$app$\" | stats sum(total_installs) as n | fillnull n"
+        "extend": "ds_base",
+        "query": "| stats sum(total_installs) as n count as rows | eval n=coalesce(n, 0) | fields n"
       }
     },
     "ds_6": {
@@ -96,31 +108,35 @@
       }
     },
     "ds_7": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Downloads per day",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" | eval first=if(kind=\"First download\", units, 0), again=if(kind=\"Redownload\", units, 0) | timechart span=1d sum(first) as \"First downloads\" sum(again) as Redownloads | fillnull"
+        "extend": "ds_base",
+        "query": "| eval first=if(kind=\"First download\", units, 0), again=if(kind=\"Redownload\", units, 0), updates=if(kind=\"Update\", units, 0), purchases=if(kind=\"Purchase\", units, 0) | timechart span=1d sum(first) as \"First downloads\" sum(again) as Redownloads | fillnull"
       }
     },
     "ds_8": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Proceeds and ad spend per day (USD)",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" | append [search `appstore_ads(campaign)` | search app=\"$app$\"] | timechart span=1d sum(proceeds_usd) as Proceeds sum(spend_usd) as \"Ad spend\" | fillnull"
+        "extend": "ds_base",
+        "query": "| timechart span=1d sum(proceeds_usd) as Proceeds sum(spend_usd) as \"Ad spend\" | fillnull"
       }
     },
     "ds_9": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Apps",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" | append [search `appstore_ads(campaign)` | search app=\"$app$\"] | eval first=if(kind=\"First download\", units, 0), again=if(kind=\"Redownload\", units, 0), updates=if(kind=\"Update\", units, 0), purchases=if(kind=\"Purchase\", units, 0) | stats sum(first) as first sum(again) as again sum(updates) as updates sum(purchases) as purchases sum(proceeds_usd) as proceeds sum(spend_usd) as spend by app | fillnull | eval difference=round(proceeds-spend, 2), proceeds=round(proceeds, 2), spend=round(spend, 2) | sort - first | rename app as App first as \"First downloads\" again as Redownloads updates as Updates purchases as Purchases proceeds as \"Proceeds (USD)\" spend as \"Ad spend (USD)\" difference as \"Proceeds minus ad spend (USD)\""
+        "extend": "ds_base",
+        "query": "| eval first=if(kind=\"First download\", units, 0), again=if(kind=\"Redownload\", units, 0), updates=if(kind=\"Update\", units, 0), purchases=if(kind=\"Purchase\", units, 0) | stats sum(first) as first sum(again) as again sum(updates) as updates sum(purchases) as purchases sum(proceeds_usd) as proceeds sum(spend_usd) as spend by app | fillnull first again updates purchases proceeds spend | eval difference=round(proceeds-spend, 2), proceeds=round(proceeds, 2), spend=round(spend, 2) | sort - first | rename app as App first as \"First downloads\" again as Redownloads updates as Updates purchases as Purchases proceeds as \"Proceeds (USD)\" spend as \"Ad spend (USD)\" difference as \"Proceeds minus ads (USD)\""
       }
     },
     "ds_10": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Countries by first downloads",
       "options": {
-        "query": "`appstore_sales` | search app=\"$app$\" kind=\"First download\" | stats sum(units) as \"First downloads\" by country_code | sort 10 - \"First downloads\""
+        "extend": "ds_base",
+        "query": "| search kind=\"First download\" | stats sum(units) as \"First downloads\" by country_code | sort 10 - \"First downloads\""
       }
     },
     "ds_11": {
@@ -171,7 +187,7 @@
           }
         }
       ],
-      "description": "Estimate: converted with the exchange rates in the lookup appstore_currency_rates."
+      "description": "Estimate from stored exchange rates"
     },
     "viz_3": {
       "type": "splunk.singlevalue",
@@ -212,7 +228,7 @@
           }
         }
       ],
-      "description": "Estimate: converted with the exchange rates in the lookup appstore_currency_rates."
+      "description": "Estimate from stored exchange rates"
     },
     "viz_5": {
       "type": "splunk.singlevalue",
@@ -256,6 +272,8 @@
       "type": "splunk.column",
       "title": "Downloads per day",
       "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
         "legendDisplay": "bottom",
         "seriesColorsByField": {
           "First downloads": "#257de0",
@@ -282,6 +300,8 @@
       "type": "splunk.column",
       "title": "Proceeds and ad spend per day (USD)",
       "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
         "legendDisplay": "bottom",
         "seriesColorsByField": {
           "First downloads": "#257de0",
@@ -302,7 +322,7 @@
           }
         }
       ],
-      "description": "Estimate: converted with the exchange rates in the lookup appstore_currency_rates."
+      "description": "Estimate from stored exchange rates"
     },
     "viz_9": {
       "type": "splunk.table",
@@ -342,6 +362,8 @@
       "type": "splunk.bar",
       "title": "Countries by first downloads",
       "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
         "legendDisplay": "off",
         "seriesColors": [
           "#257de0",

@@ -53,53 +53,67 @@
         "query": "`appstore_apps` | stats count by app_name | fields app_name"
       }
     },
-    "ds_1": {
+    "ds_base": {
       "type": "ds.search",
+      "name": "Shared data",
+      "options": {
+        "query": "`appstore_reviews` | search app=\"$app$\" | table _time app rating territory reviewer title body response"
+      }
+    },
+    "ds_1": {
+      "type": "ds.chain",
       "name": "Reviews",
       "options": {
-        "query": "`appstore_reviews` | search app=\"$app$\" | stats count as n"
+        "extend": "ds_base",
+        "query": "| stats count as n"
       }
     },
     "ds_2": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Average rating",
       "options": {
-        "query": "`appstore_reviews` | search app=\"$app$\" | stats avg(rating) as n"
+        "extend": "ds_base",
+        "query": "| stats avg(rating) as n"
       }
     },
     "ds_3": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Low ratings (1 or 2)",
       "options": {
-        "query": "`appstore_reviews` | search app=\"$app$\" rating<=2 | stats count as n"
+        "extend": "ds_base",
+        "query": "| search rating<=2 | stats count as n"
       }
     },
     "ds_4": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Without an answer",
       "options": {
-        "query": "`appstore_reviews` | search app=\"$app$\" NOT response=* | stats count as n"
+        "extend": "ds_base",
+        "query": "| where isnull(response) | stats count as n"
       }
     },
     "ds_5": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Reviews per day",
       "options": {
-        "query": "`appstore_reviews` | search app=\"$app$\" | timechart span=1d count as Reviews"
+        "extend": "ds_base",
+        "query": "| timechart span=1d count as Reviews"
       }
     },
     "ds_6": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Ratings",
       "options": {
-        "query": "`appstore_reviews` | search app=\"$app$\" | chart count as Reviews over rating | sort - rating"
+        "extend": "ds_base",
+        "query": "| chart count as Reviews over rating | sort - rating"
       }
     },
     "ds_7": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "All reviews",
       "options": {
-        "query": "`appstore_reviews` | search app=\"$app$\" | sort 200 - _time | eval Date=strftime(_time, \"%F\") | table Date app rating territory reviewer title body response | rename app as App rating as Rating territory as Country reviewer as Reviewer title as Title body as Review response as Answer"
+        "extend": "ds_base",
+        "query": "| sort 200 - _time | eval Date=strftime(_time, \"%F\") | table Date app rating territory reviewer title body response | rename app as App rating as Rating territory as Country reviewer as Reviewer title as Title body as Review response as Answer"
       }
     },
     "ds_8": {
@@ -192,6 +206,8 @@
       "type": "splunk.column",
       "title": "Reviews per day",
       "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
         "legendDisplay": "off",
         "seriesColors": [
           "#257de0",
@@ -221,6 +237,8 @@
       "type": "splunk.bar",
       "title": "Ratings",
       "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
         "legendDisplay": "off",
         "seriesColors": [
           "#257de0",

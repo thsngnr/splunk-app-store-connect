@@ -15,23 +15,29 @@ COLORS = {"First downloads": "#257de0", "Redownloads": "#00b894", "Proceeds": "#
 NUM = {"numberPrecision": 0}
 USD = {"numberPrecision": 2, "unit": "$", "unitPosition": "before"}
 PCT = {"numberPrecision": 1, "unit": "%"}
-ONE = {"legendDisplay": "off", "seriesColors": PALETTE}
-MANY = {"legendDisplay": "bottom", "seriesColors": PALETTE}
+PLAIN = {"xAxisTitleVisibility": "hide", "yAxisTitleVisibility": "hide"}
+ONE = dict(PLAIN, legendDisplay="off", seriesColors=PALETTE)
+MANY = dict(PLAIN, legendDisplay="bottom", seriesColors=PALETTE)
 STACK = dict(MANY, stackMode="stacked")
-NAMED = {"legendDisplay": "bottom", "seriesColorsByField": COLORS}
+NAMED = dict(PLAIN, legendDisplay="bottom", seriesColorsByField=COLORS)
 
 BY_APP = ' | search app="$app$"'
 SALES = "`appstore_sales`" + BY_APP
-ESTIMATE = "Estimate: converted with the exchange rates in the lookup appstore_currency_rates."
+ESTIMATE = "Estimate from stored exchange rates"
 
 
 def ads(dataset):
     return "`appstore_ads(%s)`" % dataset + BY_APP + ' campaign_name="$campaign$"'
 
 
-def spend_sources():
-    """Sales and ad spend together, for panels that compare the two."""
-    return SALES + ' | append [search `appstore_ads(campaign)`' + BY_APP + ']'
+def total(field, where=""):
+    # The count gives a row, and so a zero, when there is no data at all.
+    return "| %sstats sum(%s) as n count as rows | eval n=coalesce(n, 0) | fields n" % ("search %s | " % where if where else "", field)
+
+
+SPLIT = (' eval first=if(kind="First download", units, 0), again=if(kind="Redownload", units, 0),'
+         ' updates=if(kind="Update", units, 0), purchases=if(kind="Purchase", units, 0) |')
+PER_DAY = " | bin _time span=1d | stats "
 
 
 class Dash:
@@ -58,6 +64,10 @@ class Dash:
                         "statics": [["All"], ["*"]],
                         "label": column % (field, "label"), "value": column % (field, "value")}}
 
+    def base(self, query):
+        """One search that several panels share. Their queries then start with "|"."""
+        self.ds["ds_base"] = {"type": "ds.search", "name": "Shared data", "options": {"query": query}}
+
     def row(self, h, *panels):
         """panels: (type, title, query, options[, width share[, description]])"""
         x = 0
@@ -67,7 +77,10 @@ class Dash:
             w = round(W * share) if i < len(panels) - 1 else W - x
             self.n += 1
             ds, key = "ds_%d" % self.n, "viz_%d" % self.n
-            self.ds[ds] = {"type": "ds.search", "name": title, "options": {"query": query}}
+            if query.startswith("| ") and "ds_base" in self.ds:
+                self.ds[ds] = {"type": "ds.chain", "name": title, "options": {"extend": "ds_base", "query": query}}
+            else:
+                self.ds[ds] = {"type": "ds.search", "name": title, "options": {"query": query}}
             self.viz[key] = {
                 "type": vtype, "title": title, "options": options, "dataSources": {"primary": ds},
                 "eventHandlers": [{"type": "drilldown.linkToSearch", "options": {"type": "auto", "newTab": True}}]}
@@ -103,31 +116,32 @@ class Dash:
 
 def overview():
     d = Dash("appstore_overview", "Overview", "Downloads, proceeds, ad spend and ratings of your apps.")
-    ad = "`appstore_ads(campaign)`" + BY_APP
+    # Sales and ad spend together, because some panels compare the two.
+    d.base(SALES + " | append [search `appstore_ads(campaign)`" + BY_APP + ' | eval kind="Ad"]'
+           ' | fillnull value="-" country_code' + PER_DAY + "sum(units) as units sum(proceeds_usd) as proceeds_usd"
+           " sum(spend_usd) as spend_usd sum(total_installs) as total_installs by _time app kind country_code")
     d.row(130,
-          (SV, "First downloads", SALES + ' kind="First download" | stats sum(units) as n | fillnull n', NUM),
-          (SV, "Proceeds (USD)", SALES + " | stats sum(proceeds_usd) as n | fillnull n", USD, None, ESTIMATE),
-          (SV, "Purchases", SALES + ' kind="Purchase" | stats sum(units) as n | fillnull n', NUM),
-          (SV, "Ad spend (USD)", ad + " | stats sum(spend_usd) as n | fillnull n", USD, None, ESTIMATE),
-          (SV, "Installs from ads", ad + " | stats sum(total_installs) as n | fillnull n", NUM),
+          (SV, "First downloads", total("units", 'kind="First download"'), NUM),
+          (SV, "Proceeds (USD)", total("proceeds_usd"), USD, None, ESTIMATE),
+          (SV, "Purchases", total("units", 'kind="Purchase"'), NUM),
+          (SV, "Ad spend (USD)", total("spend_usd"), USD, None, ESTIMATE),
+          (SV, "Installs from ads", total("total_installs"), NUM),
           (SV, "New reviews", "`appstore_reviews`" + BY_APP + " | stats count as n", NUM))
     d.row(300,
-          (COL, "Downloads per day", SALES + ' | eval first=if(kind="First download", units, 0), again=if(kind="Redownload", units, 0)'
-           ' | timechart span=1d sum(first) as "First downloads" sum(again) as Redownloads | fillnull', dict(NAMED, stackMode="stacked")),
-          (COL, "Proceeds and ad spend per day (USD)", spend_sources() +
-           ' | timechart span=1d sum(proceeds_usd) as Proceeds sum(spend_usd) as "Ad spend" | fillnull', NAMED, None, ESTIMATE))
+          (COL, "Downloads per day", "|" + SPLIT + ' timechart span=1d sum(first) as "First downloads" sum(again) as Redownloads | fillnull',
+           dict(NAMED, stackMode="stacked")),
+          (COL, "Proceeds and ad spend per day (USD)",
+           '| timechart span=1d sum(proceeds_usd) as Proceeds sum(spend_usd) as "Ad spend" | fillnull', NAMED, None, ESTIMATE))
     d.row(340,
-          (TABLE, "Apps", spend_sources() +
-           ' | eval first=if(kind="First download", units, 0), again=if(kind="Redownload", units, 0),'
-           ' updates=if(kind="Update", units, 0), purchases=if(kind="Purchase", units, 0)'
-           " | stats sum(first) as first sum(again) as again sum(updates) as updates sum(purchases) as purchases"
-           " sum(proceeds_usd) as proceeds sum(spend_usd) as spend by app | fillnull"
+          (TABLE, "Apps", "|" + SPLIT +
+           " stats sum(first) as first sum(again) as again sum(updates) as updates sum(purchases) as purchases"
+           " sum(proceeds_usd) as proceeds sum(spend_usd) as spend by app | fillnull first again updates purchases proceeds spend"
            " | eval difference=round(proceeds-spend, 2), proceeds=round(proceeds, 2), spend=round(spend, 2) | sort - first"
            ' | rename app as App first as "First downloads" again as Redownloads updates as Updates purchases as Purchases'
-           ' proceeds as "Proceeds (USD)" spend as "Ad spend (USD)" difference as "Proceeds minus ad spend (USD)"',
+           ' proceeds as "Proceeds (USD)" spend as "Ad spend (USD)" difference as "Proceeds minus ads (USD)"',
            {"count": 10}, 0.68),
-          (BAR, "Countries by first downloads", SALES +
-           ' kind="First download" | stats sum(units) as "First downloads" by country_code | sort 10 - "First downloads"', ONE))
+          (BAR, "Countries by first downloads", '| search kind="First download"'
+           ' | stats sum(units) as "First downloads" by country_code | sort 10 - "First downloads"', ONE))
     d.row(260, (TABLE, "Latest reviews", "`appstore_reviews`" + BY_APP +
                 ' | sort 20 - _time | eval Date=strftime(_time, "%F") | table Date app rating territory title body response'
                 " | rename app as App rating as Rating territory as Country title as Title body as Review response as Answer",
@@ -138,22 +152,27 @@ def overview():
 
 def revenue():
     d = Dash("appstore_revenue", "Revenue", "Proceeds after Apple's commission, by app, product, country and currency.")
-    paid = SALES + " proceeds_local!=0"
+    d.base(SALES + ' (kind="Purchase" OR proceeds_local!=0)'
+           ' | eval paid=if(proceeds_local!=0, units, 0), refunded=if(units<0, abs(units), 0)'
+           ' | fillnull value="-" title country_code currency_of_proceeds' + PER_DAY + "sum(units) as units sum(paid) as paid"
+           " sum(refunded) as refunded sum(proceeds_local) as proceeds_local sum(proceeds_usd) as proceeds_usd"
+           " latest(usd_rate) as usd_rate by _time app title country_code currency_of_proceeds")
     d.row(130,
-          (SV, "Proceeds (USD)", paid + " | stats sum(proceeds_usd) as n | fillnull n", USD, None, ESTIMATE),
-          (SV, "Paid units", paid + " | stats sum(units) as n | fillnull n", NUM),
-          (SV, "Countries with proceeds", paid + " | stats dc(country_code) as n", NUM),
-          (SV, "Refunded units", SALES + ' units<0 | stats sum(units) as n | eval n=abs(n) | fillnull n', NUM))
-    d.row(300, (COL, "Proceeds per day by app (USD)", paid + " | timechart span=1d limit=7 sum(proceeds_usd) by app | fillnull",
+          (SV, "Proceeds (USD)", total("proceeds_usd"), USD, None, ESTIMATE),
+          (SV, "Paid units", total("paid"), NUM),
+          (SV, "Countries with proceeds", "| search paid!=0 | stats dc(country_code) as n", NUM),
+          (SV, "Refunded units", total("refunded"), NUM))
+    d.row(300, (COL, "Proceeds per day by app (USD)", "| search paid!=0 | timechart span=1d limit=7 sum(proceeds_usd) by app | fillnull",
                 STACK, None, ESTIMATE))
     d.row(340,
-          (TABLE, "Products", SALES + ' (kind="Purchase" OR proceeds_local!=0) | stats sum(units) as units sum(proceeds_usd) as proceeds by app title'
+          (TABLE, "Products", "| stats sum(units) as units sum(proceeds_usd) as proceeds by app title"
            " | eval proceeds=round(proceeds, 2) | sort - proceeds"
            ' | rename app as App title as Product units as Units proceeds as "Proceeds (USD)"', {"count": 10}, 0.5),
-          (BAR, "Countries by proceeds (USD)", paid + " | stats sum(proceeds_usd) as proceeds by country_code | sort 10 - proceeds"
+          (BAR, "Countries by proceeds (USD)", "| search paid!=0 | stats sum(proceeds_usd) as proceeds by country_code | sort 10 - proceeds"
            ' | eval proceeds=round(proceeds, 2) | rename proceeds as "Proceeds (USD)"', ONE))
-    d.row(340, (TABLE, "Proceeds by currency", paid + " | stats sum(units) as units sum(proceeds_local) as local latest(usd_rate) as rate"
-                " sum(proceeds_usd) as usd by currency_of_proceeds | eval local=round(local, 2), usd=round(usd, 2) | sort - usd"
+    d.row(340, (TABLE, "Proceeds by currency", "| search paid!=0 | stats sum(paid) as units sum(proceeds_local) as local"
+                " latest(usd_rate) as rate sum(proceeds_usd) as usd by currency_of_proceeds"
+                " | eval local=round(local, 2), usd=round(usd, 2) | sort - usd"
                 " | rename currency_of_proceeds as Currency units as Units local as Proceeds rate as \"USD rate\""
                 ' usd as "Proceeds (USD)"', {"count": 10}, None,
                 "A currency without a USD rate is missing from the USD totals. Add it to the lookup appstore_currency_rates."))
@@ -162,16 +181,18 @@ def revenue():
 
 def downloads():
     d = Dash("appstore_downloads", "Downloads", "First downloads, redownloads and updates by app, country, device and version.")
-    first = SALES + ' kind="First download"'
-    d.row(130, *[(SV, title, SALES + ' kind="%s" | stats sum(units) as n | fillnull n' % kind, NUM) for title, kind in (
+    d.base(SALES + ' kind IN ("First download", "Redownload", "Update") | fillnull value="-" country_code device version' + PER_DAY +
+           "sum(units) as units max(report_date) as report_date by _time app kind country_code device version")
+    first = '| search kind="First download"'
+    d.row(130, *[(SV, title, total("units", 'kind="%s"' % kind), NUM) for title, kind in (
         ("First downloads", "First download"), ("Redownloads", "Redownload"), ("Updates", "Update"))])
     d.row(300, (COL, "First downloads per day by app", first + " | timechart span=1d limit=7 sum(units) by app | fillnull", STACK))
     d.row(320,
           (BAR, "Countries", first + ' | stats sum(units) as "First downloads" by country_code | sort 15 - "First downloads"', ONE),
           (BAR, "Devices", first + ' | stats sum(units) as "First downloads" by device | sort - "First downloads"', ONE))
-    d.row(340, (TABLE, "App versions", SALES + ' kind IN ("First download", "Redownload", "Update")'
-                ' | eval first=if(kind="First download", units, 0), again=if(kind="Redownload", units, 0), updates=if(kind="Update", units, 0)'
-                " | stats sum(first) as first sum(again) as again sum(updates) as updates max(report_date) as last by app version | sort app - last - version"
+    d.row(340, (TABLE, "App versions", "|" + SPLIT +
+                " stats sum(first) as first sum(again) as again sum(updates) as updates max(report_date) as last by app version"
+                " | sort 0 app - last - version"
                 ' | rename app as App version as Version first as "First downloads" again as Redownloads updates as Updates last as "Last day"',
                 {"count": 10}))
     return d
@@ -181,28 +202,28 @@ def ad_performance():
     d = Dash("appstore_ads", "Ad Performance", "Apple Ads spend and results by campaign, keyword and search term.")
     d.dropdown("campaign", "Campaign", "`appstore_index` sourcetype=apple:ads:campaign_settings earliest=-8d@d latest=now"
                " | stats count by campaign_name | fields campaign_name", "campaign_name")
-    c = ads("campaign")
-    sums = " | stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs"
+    d.base(ads("campaign") + PER_DAY + "sum(spend_usd) as spend_usd sum(impressions) as impressions sum(taps) as taps"
+           " sum(total_installs) as total_installs by _time app campaign_name")
+    sums = "| stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs"
     rates = (" | eval cpi=if(installs>0, round(spend/installs, 2), null()), cpt=if(taps>0, round(spend/taps, 2), null()),"
              " ttr=if(impressions>0, round(100*taps/impressions, 1), null()), spend=round(spend, 2) | sort - spend")
     names = (' | rename app as App campaign_name as Campaign ad_group_name as "Ad group" keyword as Keyword match_type as Match'
              ' search_term as "Search term" spend as "Spend (USD)" impressions as Impressions taps as Taps installs as Installs'
              ' cpi as "Cost per install (USD)" cpt as "Cost per tap (USD)" ttr as "Tap rate (%)"')
     d.row(130,
-          (SV, "Spend (USD)", c + sums + " | fields spend | fillnull spend", USD, None, ESTIMATE),
-          (SV, "Impressions", c + sums + " | fields impressions | fillnull impressions", NUM),
-          (SV, "Taps", c + sums + " | fields taps | fillnull taps", NUM),
-          (SV, "Tap rate", c + sums + " | eval n=round(100*taps/impressions, 1) | fields n", PCT),
-          (SV, "Installs", c + sums + " | fields installs | fillnull installs", NUM),
-          (SV, "Cost per install (USD)", c + sums + " | eval n=round(spend/installs, 2) | fields n", USD))
+          (SV, "Spend (USD)", sums + " | fields spend | fillnull spend", USD, None, ESTIMATE),
+          (SV, "Impressions", sums + " | fields impressions | fillnull impressions", NUM),
+          (SV, "Taps", sums + " | fields taps | fillnull taps", NUM),
+          (SV, "Tap rate", sums + " | eval n=round(100*taps/impressions, 1) | fields n", PCT),
+          (SV, "Installs", sums + " | fields installs | fillnull installs", NUM),
+          (SV, "Cost per install (USD)", sums + " | eval n=round(spend/installs, 2) | fields n", USD))
     d.row(300,
-          (COL, "Spend per day by campaign (USD)", c + " | timechart span=1d limit=7 sum(spend_usd) by campaign_name | fillnull",
+          (COL, "Spend per day by campaign (USD)", "| timechart span=1d limit=7 sum(spend_usd) by campaign_name | fillnull",
            STACK, None, ESTIMATE),
-          (COL, "Installs per day by campaign", c + " | timechart span=1d limit=7 sum(total_installs) by campaign_name | fillnull", STACK))
-    d.row(260, (TABLE, "Campaigns", c + sums + " by app campaign_name" + rates + names, {"count": 10}))
-    d.row(400,
-          (TABLE, "Keywords", ads("keyword") + sums + " by campaign_name keyword match_type" + rates + names, {"count": 10}),
-          (TABLE, "Search terms", ads("search_term") + ' | fillnull value="(not shown by Apple)" search_term'
+          (COL, "Installs per day by campaign", "| timechart span=1d limit=7 sum(total_installs) by campaign_name | fillnull", STACK))
+    d.row(260, (TABLE, "Campaigns", sums + " by app campaign_name" + rates + names, {"count": 10}))
+    d.row(400, (TABLE, "Keywords", ads("keyword") + " " + sums + " by campaign_name keyword match_type" + rates + names, {"count": 10}))
+    d.row(400, (TABLE, "Search terms", ads("search_term") + ' | fillnull value="(not shown by Apple)" search_term '
            + sums + " by campaign_name search_term" + rates + names, {"count": 10}))
     d.row(220, (TABLE, "Campaign status and budget", "`appstore_index` sourcetype=apple:ads:campaign_settings"
                 " | dedup campaign_id sortby - _time | search campaign_name=\"$campaign$\""
@@ -215,16 +236,16 @@ def ad_performance():
 
 def reviews():
     d = Dash("appstore_reviews", "Reviews and Versions", "Customer reviews and the App Store status of every version.")
-    r = "`appstore_reviews`" + BY_APP
+    d.base("`appstore_reviews`" + BY_APP + " | table _time app rating territory reviewer title body response")
     d.row(130,
-          (SV, "Reviews", r + " | stats count as n", NUM),
-          (SV, "Average rating", r + " | stats avg(rating) as n", {"numberPrecision": 1}, None, "Reviews with text only, not all ratings."),
-          (SV, "Low ratings (1 or 2)", r + " rating<=2 | stats count as n", NUM),
-          (SV, "Without an answer", r + " NOT response=* | stats count as n", NUM))
+          (SV, "Reviews", "| stats count as n", NUM),
+          (SV, "Average rating", "| stats avg(rating) as n", {"numberPrecision": 1}, None, "Reviews with text only, not all ratings."),
+          (SV, "Low ratings (1 or 2)", "| search rating<=2 | stats count as n", NUM),
+          (SV, "Without an answer", "| where isnull(response) | stats count as n", NUM))
     d.row(260,
-          (COL, "Reviews per day", r + " | timechart span=1d count as Reviews", ONE, 0.6),
-          (BAR, "Ratings", r + " | chart count as Reviews over rating | sort - rating", ONE))
-    d.row(340, (TABLE, "All reviews", r + ' | sort 200 - _time | eval Date=strftime(_time, "%F")'
+          (COL, "Reviews per day", "| timechart span=1d count as Reviews", ONE, 0.6),
+          (BAR, "Ratings", "| chart count as Reviews over rating | sort - rating", ONE))
+    d.row(340, (TABLE, "All reviews", '| sort 200 - _time | eval Date=strftime(_time, "%F")'
                 " | table Date app rating territory reviewer title body response"
                 " | rename app as App rating as Rating territory as Country reviewer as Reviewer title as Title body as Review response as Answer",
                 {"count": 10}))

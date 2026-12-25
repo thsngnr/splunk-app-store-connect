@@ -37,6 +37,8 @@ def test_macros_tokens_and_links_exist():
         for ds in d["dataSources"].values():
             q = ds["options"]["query"]
             assert set(re.findall(r"`(\w+)", q)) <= known
+            if ds["type"] == "ds.chain":
+                assert ds["options"]["extend"] in d["dataSources"] and q.startswith("|")
             assert set(re.findall(r"\$(\w+)\$", q)) <= tokens, (path.name, q)
             assert q.count("[") == q.count("]") and q.count('"') % 2 == 0, q
         for v in d["visualizations"].values():

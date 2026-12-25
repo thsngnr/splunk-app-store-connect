@@ -90,67 +90,83 @@
         "query": "`appstore_index` sourcetype=apple:ads:campaign_settings earliest=-8d@d latest=now | stats count by campaign_name | fields campaign_name"
       }
     },
-    "ds_1": {
+    "ds_base": {
       "type": "ds.search",
+      "name": "Shared data",
+      "options": {
+        "query": "`appstore_ads(campaign)` | search app=\"$app$\" campaign_name=\"$campaign$\" | bin _time span=1d | stats sum(spend_usd) as spend_usd sum(impressions) as impressions sum(taps) as taps sum(total_installs) as total_installs by _time app campaign_name"
+      }
+    },
+    "ds_1": {
+      "type": "ds.chain",
       "name": "Spend (USD)",
       "options": {
-        "query": "`appstore_ads(campaign)` | search app=\"$app$\" campaign_name=\"$campaign$\" | stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | fields spend | fillnull spend"
+        "extend": "ds_base",
+        "query": "| stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | fields spend | fillnull spend"
       }
     },
     "ds_2": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Impressions",
       "options": {
-        "query": "`appstore_ads(campaign)` | search app=\"$app$\" campaign_name=\"$campaign$\" | stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | fields impressions | fillnull impressions"
+        "extend": "ds_base",
+        "query": "| stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | fields impressions | fillnull impressions"
       }
     },
     "ds_3": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Taps",
       "options": {
-        "query": "`appstore_ads(campaign)` | search app=\"$app$\" campaign_name=\"$campaign$\" | stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | fields taps | fillnull taps"
+        "extend": "ds_base",
+        "query": "| stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | fields taps | fillnull taps"
       }
     },
     "ds_4": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Tap rate",
       "options": {
-        "query": "`appstore_ads(campaign)` | search app=\"$app$\" campaign_name=\"$campaign$\" | stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | eval n=round(100*taps/impressions, 1) | fields n"
+        "extend": "ds_base",
+        "query": "| stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | eval n=round(100*taps/impressions, 1) | fields n"
       }
     },
     "ds_5": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Installs",
       "options": {
-        "query": "`appstore_ads(campaign)` | search app=\"$app$\" campaign_name=\"$campaign$\" | stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | fields installs | fillnull installs"
+        "extend": "ds_base",
+        "query": "| stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | fields installs | fillnull installs"
       }
     },
     "ds_6": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Cost per install (USD)",
       "options": {
-        "query": "`appstore_ads(campaign)` | search app=\"$app$\" campaign_name=\"$campaign$\" | stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | eval n=round(spend/installs, 2) | fields n"
+        "extend": "ds_base",
+        "query": "| stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | eval n=round(spend/installs, 2) | fields n"
       }
     },
     "ds_7": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Spend per day by campaign (USD)",
       "options": {
-        "query": "`appstore_ads(campaign)` | search app=\"$app$\" campaign_name=\"$campaign$\" | timechart span=1d limit=7 sum(spend_usd) by campaign_name | fillnull"
+        "extend": "ds_base",
+        "query": "| timechart span=1d limit=7 sum(spend_usd) by campaign_name | fillnull"
       }
     },
     "ds_8": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Installs per day by campaign",
       "options": {
-        "query": "`appstore_ads(campaign)` | search app=\"$app$\" campaign_name=\"$campaign$\" | timechart span=1d limit=7 sum(total_installs) by campaign_name | fillnull"
+        "extend": "ds_base",
+        "query": "| timechart span=1d limit=7 sum(total_installs) by campaign_name | fillnull"
       }
     },
     "ds_9": {
-      "type": "ds.search",
+      "type": "ds.chain",
       "name": "Campaigns",
       "options": {
-        "query": "`appstore_ads(campaign)` | search app=\"$app$\" campaign_name=\"$campaign$\" | stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs by app campaign_name | eval cpi=if(installs>0, round(spend/installs, 2), null()), cpt=if(taps>0, round(spend/taps, 2), null()), ttr=if(impressions>0, round(100*taps/impressions, 1), null()), spend=round(spend, 2) | sort - spend | rename app as App campaign_name as Campaign ad_group_name as \"Ad group\" keyword as Keyword match_type as Match search_term as \"Search term\" spend as \"Spend (USD)\" impressions as Impressions taps as Taps installs as Installs cpi as \"Cost per install (USD)\" cpt as \"Cost per tap (USD)\" ttr as \"Tap rate (%)\""
+        "extend": "ds_base",
+        "query": "| stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs by app campaign_name | eval cpi=if(installs>0, round(spend/installs, 2), null()), cpt=if(taps>0, round(spend/taps, 2), null()), ttr=if(impressions>0, round(100*taps/impressions, 1), null()), spend=round(spend, 2) | sort - spend | rename app as App campaign_name as Campaign ad_group_name as \"Ad group\" keyword as Keyword match_type as Match search_term as \"Search term\" spend as \"Spend (USD)\" impressions as Impressions taps as Taps installs as Installs cpi as \"Cost per install (USD)\" cpt as \"Cost per tap (USD)\" ttr as \"Tap rate (%)\""
       }
     },
     "ds_10": {
@@ -196,7 +212,7 @@
           }
         }
       ],
-      "description": "Estimate: converted with the exchange rates in the lookup appstore_currency_rates."
+      "description": "Estimate from stored exchange rates"
     },
     "viz_2": {
       "type": "splunk.singlevalue",
@@ -300,6 +316,8 @@
       "type": "splunk.column",
       "title": "Spend per day by campaign (USD)",
       "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
         "legendDisplay": "bottom",
         "seriesColors": [
           "#257de0",
@@ -325,12 +343,14 @@
           }
         }
       ],
-      "description": "Estimate: converted with the exchange rates in the lookup appstore_currency_rates."
+      "description": "Estimate from stored exchange rates"
     },
     "viz_8": {
       "type": "splunk.column",
       "title": "Installs per day by campaign",
       "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
         "legendDisplay": "bottom",
         "seriesColors": [
           "#257de0",
@@ -450,7 +470,7 @@
     "type": "grid",
     "options": {
       "width": 1440,
-      "height": 1310
+      "height": 1710
     },
     "structure": [
       {
@@ -549,7 +569,7 @@
         "position": {
           "x": 0,
           "y": 690,
-          "w": 720,
+          "w": 1440,
           "h": 400
         }
       },
@@ -557,9 +577,9 @@
         "item": "viz_11",
         "type": "block",
         "position": {
-          "x": 720,
-          "y": 690,
-          "w": 720,
+          "x": 0,
+          "y": 1090,
+          "w": 1440,
           "h": 400
         }
       },
@@ -568,7 +588,7 @@
         "type": "block",
         "position": {
           "x": 0,
-          "y": 1090,
+          "y": 1490,
           "w": 1440,
           "h": 220
         }
