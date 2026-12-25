@@ -80,8 +80,8 @@ class Fake:
     def __init__(self, rows):
         self.rows, self.asked = rows, []
 
-    def report(self, path, ad_id, start, end):
-        self.asked.append((path, start.isoformat(), end.isoformat()))
+    def report(self, path, ad_id, start, end, campaign_id=None):
+        self.asked.append((path, start.isoformat(), end.isoformat(), campaign_id))
         yield from self.rows
 
 
@@ -113,7 +113,7 @@ def test_rows_are_written_once_and_again_when_corrected(tmp_path):
              term(None, metrics("2026-12-24", "3"))]
     fake = Fake(first)
     assert run(fake, ck, out) == 3
-    assert fake.asked == [("searchterms", "2026-11-26", "2026-12-25")]
+    assert fake.asked == [("searchterms", "2026-11-26", "2026-12-25", "7")]
     st, row, _ = out[1]
     assert st == "apple:ads:search_term"
     assert row["local_spend"] == "1" and row["currency"] == "USD" and row["tap_install_cpi"] == "0.5"
@@ -123,7 +123,7 @@ def test_rows_are_written_once_and_again_when_corrected(tmp_path):
     ck = Checkpoint(str(tmp_path), "i", "apple_ads")
     fake = Fake([term("a", metrics("2026-12-24", "1.5")), term(None, metrics("2026-12-24", "3"))])
     assert run(fake, ck, out, now=NOW + dt.timedelta(days=1)) == 1
-    assert fake.asked == [("searchterms", "2026-12-19", "2026-12-26")]
+    assert fake.asked == [("searchterms", "2026-12-19", "2026-12-26", "7")]
     assert out[-1][1]["local_spend"] == "1.5" and out[-1][1]["row_id"] == row["row_id"]
 
 
@@ -170,3 +170,22 @@ def test_settings_on_change_or_daily(tmp_path):
     assert [go(0), go(1), go(25)] == [1, 0, 1]
     assert out[0][1]["daily_budget"] == "5"
     assert go(26, {"7": dict(CAMPAIGNS["7"], status="PAUSED")}) == 1
+
+
+def test_only_the_campaign_report_runs_without_a_campaign(tmp_path):
+    two = {"7": {"id": 7}, "8": {"id": 8}}
+    asked = {}
+    for dataset in col.REPORTS:
+        fake = Fake([])
+        col.collect_report(fake, dataset, AD, two, 30, Checkpoint(str(tmp_path), dataset), Sink(), NOW, LOG)
+        asked[dataset] = [a[3] for a in fake.asked]
+    assert asked == {"campaigns": [None], "ad_groups": ["7", "8"], "keywords": ["7", "8"],
+                     "search_terms": ["7", "8"]}
+
+
+def test_campaign_filter_in_request():
+    cl = client(TOKEN, Resp(200, {"result": {"rows": []}}))
+    day = dt.date(2026, 12, 1)
+    list(cl.report("keywords", 1, day, day, "7"))
+    assert json.loads(cl._pool.calls[1][2]["body"])["filters"] == [
+        {"field": "campaignId", "operator": "EQUALS", "value": ["7"]}]

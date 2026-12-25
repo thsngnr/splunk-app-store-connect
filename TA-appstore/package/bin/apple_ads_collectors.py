@@ -87,9 +87,18 @@ def _dimensions(dataset, meta, campaigns):
 ROW_KEYS = ("campaign_id", "ad_group_id", "keyword_id", "search_term", "search_term_source", "country")
 
 
+def _rows(client, dataset, ad_account_id, campaigns, start, end):
+    path = REPORTS[dataset][1]
+    if dataset == "campaigns":
+        yield from client.report(path, ad_account_id, start, end)
+        return
+    for campaign_id in campaigns:
+        yield from client.report(path, ad_account_id, start, end, campaign_id)
+
+
 def collect_report(client, dataset, ad_account, campaigns, backfill_days, ckpt, emit, now, logger):
     """Write a row when it is new or when Apple corrected its numbers since the last run."""
-    sourcetype, path = REPORTS[dataset]
+    sourcetype = REPORTS[dataset][0]
     # A day that has started in every time zone, whatever zone the ad account uses.
     end = (now - dt.timedelta(hours=12)).date()
     slot = ckpt.data.setdefault("ads", {}).setdefault("{}:{}".format(ad_account["id"], dataset), {})
@@ -101,7 +110,7 @@ def collect_report(client, dataset, ad_account, campaigns, backfill_days, ckpt, 
     start = max(start, end - dt.timedelta(days=MAX_BACKFILL - 1))
     old, new, events = slot.get("rows") or {}, {}, []
 
-    for row in client.report(path, ad_account["id"], start, end):
+    for row in _rows(client, dataset, ad_account["id"], campaigns, start, end):
         dims = _dimensions(dataset, row.get("metadata") or {}, campaigns)
         for granular in row.get("granularMetrics") or []:
             day = parse_day(granular.get("date"))

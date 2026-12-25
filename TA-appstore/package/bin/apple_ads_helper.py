@@ -30,7 +30,7 @@ def run_input(client, account_name, account, item, ckpt, emit, logger, now=None)
     for ad_id, ad_account in ad_accounts.items():
         if wanted and ad_id not in wanted:
             continue
-        campaigns = {}
+        campaigns = None
         try:
             campaigns = {str(c["id"]): c for c in client.campaigns(ad_id)}
         except AppleAuthError:
@@ -39,11 +39,13 @@ def run_input(client, account_name, account, item, ckpt, emit, logger, now=None)
             logger.error('exc_l="apple_ads_api_error" account=%s ad_account=%s dataset=campaign_list: %s',
                          account_name, ad_id, e)
         for dataset in split_names(item.get("datasets")):
+            if campaigns is None and dataset != "campaigns":
+                continue  # these need the campaign list; the next run reads the same days
             try:
                 if dataset == "settings":
                     n = collectors.collect_settings(ad_account, campaigns, ckpt, emit, now, logger)
                 elif dataset in collectors.REPORTS:
-                    n = collectors.collect_report(client, dataset, ad_account, campaigns, backfill,
+                    n = collectors.collect_report(client, dataset, ad_account, campaigns or {}, backfill,
                                                   ckpt, emit, now, logger)
                 else:
                     logger.warning("Unknown dataset '%s' ignored", dataset)

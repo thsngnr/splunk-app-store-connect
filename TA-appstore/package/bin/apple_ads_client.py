@@ -101,12 +101,17 @@ class AppleAdsClient(AppleClient):
     def campaigns(self, ad_account_id):
         return self._pages("/campaigns/query", ad_account_id, {}, lambda r: r, CAMPAIGN_PAGE_SIZE)
 
-    def report(self, entity, ad_account_id, start, end):
-        """Daily rows per country. Dates are in the ad account's time zone."""
+    def report(self, entity, ad_account_id, start, end, campaign_id=None):
+        """Daily rows per country. Dates are in the ad account's time zone.
+
+        Apple requires a campaign for every report except the campaign report.
+        """
         payload = {
             "timeRange": {"start": start.isoformat(), "end": end.isoformat(),
                           "granularity": "DAILY", "timeZone": "ORTZ"},
             "groupBy": ["countryOrRegion"],
         }
+        if campaign_id is not None:
+            payload["filters"] = [{"field": "campaignId", "operator": "EQUALS", "value": [str(campaign_id)]}]
         return self._pages("/reports/apps/{}/query".format(entity), ad_account_id, payload,
                            lambda r: (r or {}).get("rows"), PAGE_SIZE)
