@@ -319,12 +319,12 @@ def discovery():
           (SV, "First downloads", daily("downloads"), spark(NUM, "#00b894")),
           (SV, "Page views per 100 impressions", rate("views"), {"numberPrecision": 1}),
           (SV, "Downloads per 100 impressions", rate("downloads"), {"numberPrecision": 1}, None,
-           "Many people download from the search results, without a page view."))
+           "Many download without a page view"))
     d.row(300,
           (COL, "Impressions per day by app", "| timechart span=1d limit=7 sum(impressions) by app", STACK),
           (LINE, "Page views and first downloads per day", '| timechart span=1d sum(views) as "Page views" sum(downloads) as "First downloads"',
            dict(PLAIN, legendDisplay="bottom", seriesColorsByField={"Page views": "#6a4ce2", "First downloads": "#00b894"})))
-    d.row(320, (TABLE, "Apps", "| stats sparkline(sum(impressions), 1d) as trend " + sums + " by app" + rates +
+    d.row(410, (TABLE, "Apps", "| stats sparkline(sum(impressions), 1d) as trend " + sums + " by app" + rates +
                 " | table app trend" + names + ' app as App trend as "Impressions per day"',
                 table(10, shade, trend=["Impressions per day"])))
     d.row(300,

@@ -286,7 +286,7 @@
           }
         }
       ],
-      "description": "Many people download from the search results, without a page view."
+      "description": "Many download without a page view"
     },
     "viz_6": {
       "type": "splunk.column",
@@ -640,7 +640,7 @@
     "type": "grid",
     "options": {
       "width": 1440,
-      "height": 1770
+      "height": 1860
     },
     "structure": [
       {
@@ -720,7 +720,7 @@
           "x": 0,
           "y": 470,
           "w": 1440,
-          "h": 320
+          "h": 410
         }
       },
       {
@@ -728,7 +728,7 @@
         "type": "block",
         "position": {
           "x": 0,
-          "y": 790,
+          "y": 880,
           "w": 1008,
           "h": 300
         }
@@ -738,7 +738,7 @@
         "type": "block",
         "position": {
           "x": 1008,
-          "y": 790,
+          "y": 880,
           "w": 432,
           "h": 300
         }
@@ -748,7 +748,7 @@
         "type": "block",
         "position": {
           "x": 0,
-          "y": 1090,
+          "y": 1180,
           "w": 720,
           "h": 380
         }
@@ -758,7 +758,7 @@
         "type": "block",
         "position": {
           "x": 720,
-          "y": 1090,
+          "y": 1180,
           "w": 720,
           "h": 380
         }
@@ -768,7 +768,7 @@
         "type": "block",
         "position": {
           "x": 0,
-          "y": 1470,
+          "y": 1560,
           "w": 720,
           "h": 300
         }
@@ -778,7 +778,7 @@
         "type": "block",
         "position": {
           "x": 720,
-          "y": 1470,
+          "y": 1560,
           "w": 720,
           "h": 300
         }
