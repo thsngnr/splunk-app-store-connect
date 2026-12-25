@@ -1,0 +1,34 @@
+currency,usd_rate,rate_date,rate_source
+AED,0.272294,2026-12-24,official peg to USD
+AUD,0.651657,2026-12-24,ECB reference rate
+BRL,0.177017,2026-12-24,ECB reference rate
+CAD,0.696198,2026-12-24,ECB reference rate
+CHF,1.15634,2026-12-24,ECB reference rate
+CNY,0.149721,2026-12-24,ECB reference rate
+CZK,0.0436655,2026-12-24,ECB reference rate
+DKK,0.143081,2026-12-24,ECB reference rate
+EUR,1.0695,2026-12-24,ECB reference rate
+GBP,1.2775,2026-12-24,ECB reference rate
+HKD,0.127587,2026-12-24,ECB reference rate
+HUF,0.00292549,2026-12-24,ECB reference rate
+IDR,5.42627e-05,2026-12-24,ECB reference rate
+ILS,0.302777,2026-12-24,ECB reference rate
+INR,0.0107649,2026-12-24,ECB reference rate
+ISK,0.00787555,2026-12-24,ECB reference rate
+JPY,0.00617459,2026-12-24,ECB reference rate
+KRW,0.000749201,2026-12-24,ECB reference rate
+MXN,0.0501595,2026-12-24,ECB reference rate
+MYR,0.24044,2026-12-24,ECB reference rate
+NOK,0.100291,2026-12-24,ECB reference rate
+NZD,0.538655,2026-12-24,ECB reference rate
+PHP,0.0155995,2026-12-24,ECB reference rate
+PLN,0.241733,2026-12-24,ECB reference rate
+QAR,0.274725,2026-12-24,official peg to USD
+RON,0.199948,2026-12-24,ECB reference rate
+SAR,0.266667,2026-12-24,official peg to USD
+SEK,0.0951682,2026-12-24,ECB reference rate
+SGD,0.769757,2026-12-24,ECB reference rate
+THB,0.0294896,2026-12-24,ECB reference rate
+TRY,0.0193783,2026-12-24,ECB reference rate
+USD,1,2026-12-24,ECB reference rate
+ZAR,0.0563366,2026-12-24,ECB reference rate

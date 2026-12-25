@@ -1,0 +1,194 @@
+<dashboard version="2" theme="light">
+  <label>Data Check</label>
+  <description>What arrives, what is missing and what went wrong.</description>
+  <definition><![CDATA[
+{
+  "title": "Data Check",
+  "description": "What arrives, what is missing and what went wrong.",
+  "inputs": {
+    "input_time": {
+      "type": "input.timerange",
+      "title": "Time range",
+      "options": {
+        "token": "global_time",
+        "defaultValue": "-30d@d,now"
+      }
+    }
+  },
+  "dataSources": {
+    "ds_1": {
+      "type": "ds.search",
+      "name": "Collected data",
+      "options": {
+        "query": "`appstore_index` sourcetype IN (apple:asc:*, apple:ads:*) | stats count min(report_date) as first max(report_date) as last max(_indextime) as arrived values(index) as index by sourcetype account | eval arrived=strftime(arrived, \"%F %T\"), index=mvjoin(index, \", \") | rename sourcetype as Sourcetype account as Account count as Events first as \"First report day\" last as \"Last report day\" arrived as \"Last arrival\" index as Index"
+      }
+    },
+    "ds_2": {
+      "type": "ds.search",
+      "name": "Currencies without a USD rate",
+      "options": {
+        "query": "`appstore_index` (sourcetype=apple:asc:sales OR sourcetype=apple:ads:campaign) | eval cur=coalesce(currency_of_proceeds, currency), amount=coalesce(units*abs(developer_proceeds), local_spend) | lookup appstore_currency_rates currency AS cur OUTPUT usd_rate | where amount!=0 AND isnull(usd_rate) | stats count sum(amount) as amount by sourcetype cur | rename sourcetype as Sourcetype cur as Currency count as Rows amount as Amount"
+      }
+    },
+    "ds_3": {
+      "type": "ds.search",
+      "name": "Exchange rates in use",
+      "options": {
+        "query": "| inputlookup appstore_currency_rates | rename currency as Currency usd_rate as \"USD rate\" rate_date as Date rate_source as Source"
+      }
+    },
+    "ds_4": {
+      "type": "ds.search",
+      "name": "Errors and warnings of the add-on",
+      "options": {
+        "query": "index=_internal source=*ta-appstore* (log_level=ERROR OR log_level=WARNING) | eval Time=strftime(_time, \"%F %T\") | sort 100 - _time | table Time log_level _raw | rename log_level as Level _raw as Message"
+      }
+    }
+  },
+  "visualizations": {
+    "viz_1": {
+      "type": "splunk.table",
+      "title": "Collected data",
+      "options": {
+        "count": 15
+      },
+      "dataSources": {
+        "primary": "ds_1"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_2": {
+      "type": "splunk.table",
+      "title": "Currencies without a USD rate",
+      "options": {
+        "count": 5
+      },
+      "dataSources": {
+        "primary": "ds_2"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "These amounts are missing from the USD totals. An empty table is good."
+    },
+    "viz_3": {
+      "type": "splunk.table",
+      "title": "Exchange rates in use",
+      "options": {
+        "count": 5
+      },
+      "dataSources": {
+        "primary": "ds_3"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_4": {
+      "type": "splunk.table",
+      "title": "Errors and warnings of the add-on",
+      "options": {
+        "count": 5
+      },
+      "dataSources": {
+        "primary": "ds_4"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Needs permission to search the index _internal."
+    }
+  },
+  "defaults": {
+    "dataSources": {
+      "ds.search": {
+        "options": {
+          "queryParameters": {
+            "earliest": "$global_time.earliest$",
+            "latest": "$global_time.latest$"
+          }
+        }
+      }
+    }
+  },
+  "layout": {
+    "type": "grid",
+    "options": {
+      "width": 1440,
+      "height": 900
+    },
+    "structure": [
+      {
+        "item": "viz_1",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 340
+        }
+      },
+      {
+        "item": "viz_2",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 340,
+          "w": 720,
+          "h": 260
+        }
+      },
+      {
+        "item": "viz_3",
+        "type": "block",
+        "position": {
+          "x": 720,
+          "y": 340,
+          "w": 720,
+          "h": 260
+        }
+      },
+      {
+        "item": "viz_4",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 600,
+          "w": 1440,
+          "h": 300
+        }
+      }
+    ],
+    "globalInputs": [
+      "input_time"
+    ]
+  }
+}
+  ]]></definition>
+</dashboard>

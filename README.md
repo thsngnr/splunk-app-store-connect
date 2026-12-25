@@ -1,7 +1,8 @@
 # App Store Connect and Apple Ads Add-on for Splunk
 
 Connect your App Store Connect and Apple Ads accounts to Splunk. Collects sales, subscriptions, analytics reports,
-customer reviews, version status and ad campaign reports. A dashboard app is planned.
+customer reviews, version status and ad campaign reports. The separate app
+`appstore_insights` shows the data on dashboards.
 
 For **Splunk Enterprise 10.2 and later** (Python 3.13). Not affiliated with Apple.
 
@@ -52,6 +53,16 @@ Keep only the newest version of each row:
 sourcetype="apple:ads:campaign" | sort 0 - collected_at | dedup row_id
 | stats sum(local_spend) as spend sum(total_installs) as installs by campaign_name currency
 ```
+
+## Dashboards
+
+Install `appstore_insights` on the search head. It has six pages: Overview, Revenue, Downloads, Ad Performance, Reviews and
+Versions, and Data Check. Select **Apps and versions** in the App Store Connect input, the app filter needs it.
+
+- The dashboards look in every index you may search. To make them faster, set the macro `appstore_index`, for example to
+  `index=appstore`.
+- Amounts in USD are estimates. The rates are in the lookup `appstore_currency_rates` (ECB reference rates and official
+  dollar pegs of 2026-12-24). Update the file when you need newer rates or another currency.
 
 ## Field names
 

@@ -1,0 +1,527 @@
+<dashboard version="2" theme="light">
+  <label>Overview</label>
+  <description>Downloads, proceeds, ad spend and ratings of your apps.</description>
+  <definition><![CDATA[
+{
+  "title": "Overview",
+  "description": "Downloads, proceeds, ad spend and ratings of your apps.",
+  "inputs": {
+    "input_time": {
+      "type": "input.timerange",
+      "title": "Time range",
+      "options": {
+        "token": "global_time",
+        "defaultValue": "-30d@d,now"
+      }
+    },
+    "input_app": {
+      "type": "input.dropdown",
+      "title": "App",
+      "dataSources": {
+        "primary": "ds_app"
+      },
+      "options": {
+        "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
+        "token": "app",
+        "defaultValue": "*"
+      },
+      "context": {
+        "formattedConfig": {
+          "number": {
+            "prefix": ""
+          }
+        },
+        "formattedStatics": ">statics | formatByType(formattedConfig)",
+        "statics": [
+          [
+            "All"
+          ],
+          [
+            "*"
+          ]
+        ],
+        "label": ">primary | seriesByName(\"app_name\") | renameSeries(\"label\") | formatByType(formattedConfig)",
+        "value": ">primary | seriesByName(\"app_name\") | renameSeries(\"value\") | formatByType(formattedConfig)"
+      }
+    }
+  },
+  "dataSources": {
+    "ds_app": {
+      "type": "ds.search",
+      "name": "App",
+      "options": {
+        "query": "`appstore_apps` | stats count by app_name | fields app_name"
+      }
+    },
+    "ds_1": {
+      "type": "ds.search",
+      "name": "First downloads",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" kind=\"First download\" | stats sum(units) as n | fillnull n"
+      }
+    },
+    "ds_2": {
+      "type": "ds.search",
+      "name": "Proceeds (USD)",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" | stats sum(proceeds_usd) as n | fillnull n"
+      }
+    },
+    "ds_3": {
+      "type": "ds.search",
+      "name": "Purchases",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" kind=\"Purchase\" | stats sum(units) as n | fillnull n"
+      }
+    },
+    "ds_4": {
+      "type": "ds.search",
+      "name": "Ad spend (USD)",
+      "options": {
+        "query": "`appstore_ads(campaign)` | search app=\"$app$\" | stats sum(spend_usd) as n | fillnull n"
+      }
+    },
+    "ds_5": {
+      "type": "ds.search",
+      "name": "Installs from ads",
+      "options": {
+        "query": "`appstore_ads(campaign)` | search app=\"$app$\" | stats sum(total_installs) as n | fillnull n"
+      }
+    },
+    "ds_6": {
+      "type": "ds.search",
+      "name": "New reviews",
+      "options": {
+        "query": "`appstore_reviews` | search app=\"$app$\" | stats count as n"
+      }
+    },
+    "ds_7": {
+      "type": "ds.search",
+      "name": "Downloads per day",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" | eval first=if(kind=\"First download\", units, 0), again=if(kind=\"Redownload\", units, 0) | timechart span=1d sum(first) as \"First downloads\" sum(again) as Redownloads | fillnull"
+      }
+    },
+    "ds_8": {
+      "type": "ds.search",
+      "name": "Proceeds and ad spend per day (USD)",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" | append [search `appstore_ads(campaign)` | search app=\"$app$\"] | timechart span=1d sum(proceeds_usd) as Proceeds sum(spend_usd) as \"Ad spend\" | fillnull"
+      }
+    },
+    "ds_9": {
+      "type": "ds.search",
+      "name": "Apps",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" | append [search `appstore_ads(campaign)` | search app=\"$app$\"] | eval first=if(kind=\"First download\", units, 0), again=if(kind=\"Redownload\", units, 0), updates=if(kind=\"Update\", units, 0), purchases=if(kind=\"Purchase\", units, 0) | stats sum(first) as first sum(again) as again sum(updates) as updates sum(purchases) as purchases sum(proceeds_usd) as proceeds sum(spend_usd) as spend by app | fillnull | eval difference=round(proceeds-spend, 2), proceeds=round(proceeds, 2), spend=round(spend, 2) | sort - first | rename app as App first as \"First downloads\" again as Redownloads updates as Updates purchases as Purchases proceeds as \"Proceeds (USD)\" spend as \"Ad spend (USD)\" difference as \"Proceeds minus ad spend (USD)\""
+      }
+    },
+    "ds_10": {
+      "type": "ds.search",
+      "name": "Countries by first downloads",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" kind=\"First download\" | stats sum(units) as \"First downloads\" by country_code | sort 10 - \"First downloads\""
+      }
+    },
+    "ds_11": {
+      "type": "ds.search",
+      "name": "Latest reviews",
+      "options": {
+        "query": "`appstore_reviews` | search app=\"$app$\" | sort 20 - _time | eval Date=strftime(_time, \"%F\") | table Date app rating territory title body response | rename app as App rating as Rating territory as Country title as Title body as Review response as Answer"
+      }
+    }
+  },
+  "visualizations": {
+    "viz_1": {
+      "type": "splunk.singlevalue",
+      "title": "First downloads",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_1"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_2": {
+      "type": "splunk.singlevalue",
+      "title": "Proceeds (USD)",
+      "options": {
+        "numberPrecision": 2,
+        "unit": "$",
+        "unitPosition": "before"
+      },
+      "dataSources": {
+        "primary": "ds_2"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Estimate: converted with the exchange rates in the lookup appstore_currency_rates."
+    },
+    "viz_3": {
+      "type": "splunk.singlevalue",
+      "title": "Purchases",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_3"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_4": {
+      "type": "splunk.singlevalue",
+      "title": "Ad spend (USD)",
+      "options": {
+        "numberPrecision": 2,
+        "unit": "$",
+        "unitPosition": "before"
+      },
+      "dataSources": {
+        "primary": "ds_4"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Estimate: converted with the exchange rates in the lookup appstore_currency_rates."
+    },
+    "viz_5": {
+      "type": "splunk.singlevalue",
+      "title": "Installs from ads",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_5"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_6": {
+      "type": "splunk.singlevalue",
+      "title": "New reviews",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_6"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_7": {
+      "type": "splunk.column",
+      "title": "Downloads per day",
+      "options": {
+        "legendDisplay": "bottom",
+        "seriesColorsByField": {
+          "First downloads": "#257de0",
+          "Redownloads": "#00b894",
+          "Proceeds": "#6a4ce2",
+          "Ad spend": "#f47230"
+        },
+        "stackMode": "stacked"
+      },
+      "dataSources": {
+        "primary": "ds_7"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_8": {
+      "type": "splunk.column",
+      "title": "Proceeds and ad spend per day (USD)",
+      "options": {
+        "legendDisplay": "bottom",
+        "seriesColorsByField": {
+          "First downloads": "#257de0",
+          "Redownloads": "#00b894",
+          "Proceeds": "#6a4ce2",
+          "Ad spend": "#f47230"
+        }
+      },
+      "dataSources": {
+        "primary": "ds_8"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Estimate: converted with the exchange rates in the lookup appstore_currency_rates."
+    },
+    "viz_9": {
+      "type": "splunk.table",
+      "title": "Apps",
+      "options": {
+        "count": 10
+      },
+      "dataSources": {
+        "primary": "ds_9"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToDashboard",
+          "options": {
+            "app": "appstore_insights",
+            "dashboard": "appstore_downloads",
+            "newTab": false,
+            "tokens": [
+              {
+                "token": "global_time.earliest",
+                "value": "$global_time.earliest$"
+              },
+              {
+                "token": "global_time.latest",
+                "value": "$global_time.latest$"
+              },
+              {
+                "token": "app",
+                "value": "row.App.value"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "viz_10": {
+      "type": "splunk.bar",
+      "title": "Countries by first downloads",
+      "options": {
+        "legendDisplay": "off",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ]
+      },
+      "dataSources": {
+        "primary": "ds_10"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_11": {
+      "type": "splunk.table",
+      "title": "Latest reviews",
+      "options": {
+        "count": 5
+      },
+      "dataSources": {
+        "primary": "ds_11"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    }
+  },
+  "defaults": {
+    "dataSources": {
+      "ds.search": {
+        "options": {
+          "queryParameters": {
+            "earliest": "$global_time.earliest$",
+            "latest": "$global_time.latest$"
+          }
+        }
+      }
+    }
+  },
+  "layout": {
+    "type": "grid",
+    "options": {
+      "width": 1440,
+      "height": 1030
+    },
+    "structure": [
+      {
+        "item": "viz_1",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "w": 240,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_2",
+        "type": "block",
+        "position": {
+          "x": 240,
+          "y": 0,
+          "w": 240,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_3",
+        "type": "block",
+        "position": {
+          "x": 480,
+          "y": 0,
+          "w": 240,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_4",
+        "type": "block",
+        "position": {
+          "x": 720,
+          "y": 0,
+          "w": 240,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_5",
+        "type": "block",
+        "position": {
+          "x": 960,
+          "y": 0,
+          "w": 240,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_6",
+        "type": "block",
+        "position": {
+          "x": 1200,
+          "y": 0,
+          "w": 240,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_7",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 130,
+          "w": 720,
+          "h": 300
+        }
+      },
+      {
+        "item": "viz_8",
+        "type": "block",
+        "position": {
+          "x": 720,
+          "y": 130,
+          "w": 720,
+          "h": 300
+        }
+      },
+      {
+        "item": "viz_9",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 430,
+          "w": 979,
+          "h": 340
+        }
+      },
+      {
+        "item": "viz_10",
+        "type": "block",
+        "position": {
+          "x": 979,
+          "y": 430,
+          "w": 461,
+          "h": 340
+        }
+      },
+      {
+        "item": "viz_11",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 770,
+          "w": 1440,
+          "h": 260
+        }
+      }
+    ],
+    "globalInputs": [
+      "input_time",
+      "input_app"
+    ]
+  }
+}
+  ]]></definition>
+</dashboard>

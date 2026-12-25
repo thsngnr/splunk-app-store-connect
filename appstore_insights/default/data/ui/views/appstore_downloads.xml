@@ -1,0 +1,369 @@
+<dashboard version="2" theme="light">
+  <label>Downloads</label>
+  <description>First downloads, redownloads and updates by app, country, device and version.</description>
+  <definition><![CDATA[
+{
+  "title": "Downloads",
+  "description": "First downloads, redownloads and updates by app, country, device and version.",
+  "inputs": {
+    "input_time": {
+      "type": "input.timerange",
+      "title": "Time range",
+      "options": {
+        "token": "global_time",
+        "defaultValue": "-30d@d,now"
+      }
+    },
+    "input_app": {
+      "type": "input.dropdown",
+      "title": "App",
+      "dataSources": {
+        "primary": "ds_app"
+      },
+      "options": {
+        "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
+        "token": "app",
+        "defaultValue": "*"
+      },
+      "context": {
+        "formattedConfig": {
+          "number": {
+            "prefix": ""
+          }
+        },
+        "formattedStatics": ">statics | formatByType(formattedConfig)",
+        "statics": [
+          [
+            "All"
+          ],
+          [
+            "*"
+          ]
+        ],
+        "label": ">primary | seriesByName(\"app_name\") | renameSeries(\"label\") | formatByType(formattedConfig)",
+        "value": ">primary | seriesByName(\"app_name\") | renameSeries(\"value\") | formatByType(formattedConfig)"
+      }
+    }
+  },
+  "dataSources": {
+    "ds_app": {
+      "type": "ds.search",
+      "name": "App",
+      "options": {
+        "query": "`appstore_apps` | stats count by app_name | fields app_name"
+      }
+    },
+    "ds_1": {
+      "type": "ds.search",
+      "name": "First downloads",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" kind=\"First download\" | stats sum(units) as n | fillnull n"
+      }
+    },
+    "ds_2": {
+      "type": "ds.search",
+      "name": "Redownloads",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" kind=\"Redownload\" | stats sum(units) as n | fillnull n"
+      }
+    },
+    "ds_3": {
+      "type": "ds.search",
+      "name": "Updates",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" kind=\"Update\" | stats sum(units) as n | fillnull n"
+      }
+    },
+    "ds_4": {
+      "type": "ds.search",
+      "name": "First downloads per day by app",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" kind=\"First download\" | timechart span=1d limit=7 sum(units) by app | fillnull"
+      }
+    },
+    "ds_5": {
+      "type": "ds.search",
+      "name": "Countries",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" kind=\"First download\" | stats sum(units) as \"First downloads\" by country_code | sort 15 - \"First downloads\""
+      }
+    },
+    "ds_6": {
+      "type": "ds.search",
+      "name": "Devices",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" kind=\"First download\" | stats sum(units) as \"First downloads\" by device | sort - \"First downloads\""
+      }
+    },
+    "ds_7": {
+      "type": "ds.search",
+      "name": "App versions",
+      "options": {
+        "query": "`appstore_sales` | search app=\"$app$\" kind IN (\"First download\", \"Redownload\", \"Update\") | eval first=if(kind=\"First download\", units, 0), again=if(kind=\"Redownload\", units, 0), updates=if(kind=\"Update\", units, 0) | stats sum(first) as first sum(again) as again sum(updates) as updates max(report_date) as last by app version | sort app - last - version | rename app as App version as Version first as \"First downloads\" again as Redownloads updates as Updates last as \"Last day\""
+      }
+    }
+  },
+  "visualizations": {
+    "viz_1": {
+      "type": "splunk.singlevalue",
+      "title": "First downloads",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_1"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_2": {
+      "type": "splunk.singlevalue",
+      "title": "Redownloads",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_2"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_3": {
+      "type": "splunk.singlevalue",
+      "title": "Updates",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_3"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_4": {
+      "type": "splunk.column",
+      "title": "First downloads per day by app",
+      "options": {
+        "legendDisplay": "bottom",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ],
+        "stackMode": "stacked"
+      },
+      "dataSources": {
+        "primary": "ds_4"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_5": {
+      "type": "splunk.bar",
+      "title": "Countries",
+      "options": {
+        "legendDisplay": "off",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ]
+      },
+      "dataSources": {
+        "primary": "ds_5"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_6": {
+      "type": "splunk.bar",
+      "title": "Devices",
+      "options": {
+        "legendDisplay": "off",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ]
+      },
+      "dataSources": {
+        "primary": "ds_6"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_7": {
+      "type": "splunk.table",
+      "title": "App versions",
+      "options": {
+        "count": 10
+      },
+      "dataSources": {
+        "primary": "ds_7"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    }
+  },
+  "defaults": {
+    "dataSources": {
+      "ds.search": {
+        "options": {
+          "queryParameters": {
+            "earliest": "$global_time.earliest$",
+            "latest": "$global_time.latest$"
+          }
+        }
+      }
+    }
+  },
+  "layout": {
+    "type": "grid",
+    "options": {
+      "width": 1440,
+      "height": 1090
+    },
+    "structure": [
+      {
+        "item": "viz_1",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "w": 480,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_2",
+        "type": "block",
+        "position": {
+          "x": 480,
+          "y": 0,
+          "w": 480,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_3",
+        "type": "block",
+        "position": {
+          "x": 960,
+          "y": 0,
+          "w": 480,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_4",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 130,
+          "w": 1440,
+          "h": 300
+        }
+      },
+      {
+        "item": "viz_5",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 430,
+          "w": 720,
+          "h": 320
+        }
+      },
+      {
+        "item": "viz_6",
+        "type": "block",
+        "position": {
+          "x": 720,
+          "y": 430,
+          "w": 720,
+          "h": 320
+        }
+      },
+      {
+        "item": "viz_7",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 750,
+          "w": 1440,
+          "h": 340
+        }
+      }
+    ],
+    "globalInputs": [
+      "input_time",
+      "input_app"
+    ]
+  }
+}
+  ]]></definition>
+</dashboard>

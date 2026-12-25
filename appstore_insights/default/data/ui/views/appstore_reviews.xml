@@ -1,0 +1,395 @@
+<dashboard version="2" theme="light">
+  <label>Reviews and Versions</label>
+  <description>Customer reviews and the App Store status of every version.</description>
+  <definition><![CDATA[
+{
+  "title": "Reviews and Versions",
+  "description": "Customer reviews and the App Store status of every version.",
+  "inputs": {
+    "input_time": {
+      "type": "input.timerange",
+      "title": "Time range",
+      "options": {
+        "token": "global_time",
+        "defaultValue": "-30d@d,now"
+      }
+    },
+    "input_app": {
+      "type": "input.dropdown",
+      "title": "App",
+      "dataSources": {
+        "primary": "ds_app"
+      },
+      "options": {
+        "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
+        "token": "app",
+        "defaultValue": "*"
+      },
+      "context": {
+        "formattedConfig": {
+          "number": {
+            "prefix": ""
+          }
+        },
+        "formattedStatics": ">statics | formatByType(formattedConfig)",
+        "statics": [
+          [
+            "All"
+          ],
+          [
+            "*"
+          ]
+        ],
+        "label": ">primary | seriesByName(\"app_name\") | renameSeries(\"label\") | formatByType(formattedConfig)",
+        "value": ">primary | seriesByName(\"app_name\") | renameSeries(\"value\") | formatByType(formattedConfig)"
+      }
+    }
+  },
+  "dataSources": {
+    "ds_app": {
+      "type": "ds.search",
+      "name": "App",
+      "options": {
+        "query": "`appstore_apps` | stats count by app_name | fields app_name"
+      }
+    },
+    "ds_1": {
+      "type": "ds.search",
+      "name": "Reviews",
+      "options": {
+        "query": "`appstore_reviews` | search app=\"$app$\" | stats count as n"
+      }
+    },
+    "ds_2": {
+      "type": "ds.search",
+      "name": "Average rating",
+      "options": {
+        "query": "`appstore_reviews` | search app=\"$app$\" | stats avg(rating) as n"
+      }
+    },
+    "ds_3": {
+      "type": "ds.search",
+      "name": "Low ratings (1 or 2)",
+      "options": {
+        "query": "`appstore_reviews` | search app=\"$app$\" rating<=2 | stats count as n"
+      }
+    },
+    "ds_4": {
+      "type": "ds.search",
+      "name": "Without an answer",
+      "options": {
+        "query": "`appstore_reviews` | search app=\"$app$\" NOT response=* | stats count as n"
+      }
+    },
+    "ds_5": {
+      "type": "ds.search",
+      "name": "Reviews per day",
+      "options": {
+        "query": "`appstore_reviews` | search app=\"$app$\" | timechart span=1d count as Reviews"
+      }
+    },
+    "ds_6": {
+      "type": "ds.search",
+      "name": "Ratings",
+      "options": {
+        "query": "`appstore_reviews` | search app=\"$app$\" | chart count as Reviews over rating | sort - rating"
+      }
+    },
+    "ds_7": {
+      "type": "ds.search",
+      "name": "All reviews",
+      "options": {
+        "query": "`appstore_reviews` | search app=\"$app$\" | sort 200 - _time | eval Date=strftime(_time, \"%F\") | table Date app rating territory reviewer title body response | rename app as App rating as Rating territory as Country reviewer as Reviewer title as Title body as Review response as Answer"
+      }
+    },
+    "ds_8": {
+      "type": "ds.search",
+      "name": "Latest versions",
+      "options": {
+        "query": "`appstore_index` sourcetype=apple:asc:version earliest=-8d@d latest=now | dedup version_id sortby - _time | rename app_name as app | search app=\"$app$\" | sort 0 - created_date | dedup 2 app platform | eval created_date=substr(created_date, 1, 10) | table app platform version state release_type created_date | sort app platform - created_date | rename app as App platform as Platform version as Version state as Status release_type as Release created_date as Created"
+      }
+    }
+  },
+  "visualizations": {
+    "viz_1": {
+      "type": "splunk.singlevalue",
+      "title": "Reviews",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_1"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_2": {
+      "type": "splunk.singlevalue",
+      "title": "Average rating",
+      "options": {
+        "numberPrecision": 1
+      },
+      "dataSources": {
+        "primary": "ds_2"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Reviews with text only, not all ratings."
+    },
+    "viz_3": {
+      "type": "splunk.singlevalue",
+      "title": "Low ratings (1 or 2)",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_3"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_4": {
+      "type": "splunk.singlevalue",
+      "title": "Without an answer",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_4"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_5": {
+      "type": "splunk.column",
+      "title": "Reviews per day",
+      "options": {
+        "legendDisplay": "off",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ]
+      },
+      "dataSources": {
+        "primary": "ds_5"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_6": {
+      "type": "splunk.bar",
+      "title": "Ratings",
+      "options": {
+        "legendDisplay": "off",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ]
+      },
+      "dataSources": {
+        "primary": "ds_6"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_7": {
+      "type": "splunk.table",
+      "title": "All reviews",
+      "options": {
+        "count": 10
+      },
+      "dataSources": {
+        "primary": "ds_7"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_8": {
+      "type": "splunk.table",
+      "title": "Latest versions",
+      "options": {
+        "count": 15
+      },
+      "dataSources": {
+        "primary": "ds_8"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    }
+  },
+  "defaults": {
+    "dataSources": {
+      "ds.search": {
+        "options": {
+          "queryParameters": {
+            "earliest": "$global_time.earliest$",
+            "latest": "$global_time.latest$"
+          }
+        }
+      }
+    }
+  },
+  "layout": {
+    "type": "grid",
+    "options": {
+      "width": 1440,
+      "height": 1070
+    },
+    "structure": [
+      {
+        "item": "viz_1",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "w": 360,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_2",
+        "type": "block",
+        "position": {
+          "x": 360,
+          "y": 0,
+          "w": 360,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_3",
+        "type": "block",
+        "position": {
+          "x": 720,
+          "y": 0,
+          "w": 360,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_4",
+        "type": "block",
+        "position": {
+          "x": 1080,
+          "y": 0,
+          "w": 360,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_5",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 130,
+          "w": 864,
+          "h": 260
+        }
+      },
+      {
+        "item": "viz_6",
+        "type": "block",
+        "position": {
+          "x": 864,
+          "y": 130,
+          "w": 576,
+          "h": 260
+        }
+      },
+      {
+        "item": "viz_7",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 390,
+          "w": 1440,
+          "h": 340
+        }
+      },
+      {
+        "item": "viz_8",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 730,
+          "w": 1440,
+          "h": 340
+        }
+      }
+    ],
+    "globalInputs": [
+      "input_time",
+      "input_app"
+    ]
+  }
+}
+  ]]></definition>
+</dashboard>

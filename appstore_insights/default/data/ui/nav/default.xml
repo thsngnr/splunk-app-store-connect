@@ -1,0 +1,9 @@
+<nav search_view="search" color="#257DE0">
+  <view name="appstore_overview" default="true" />
+  <view name="appstore_revenue" />
+  <view name="appstore_downloads" />
+  <view name="appstore_ads" />
+  <view name="appstore_reviews" />
+  <view name="appstore_data_check" />
+  <view name="search" />
+</nav>

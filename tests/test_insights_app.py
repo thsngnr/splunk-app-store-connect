@@ -1,0 +1,68 @@
+"""The dashboard app: generated files are current, and everything they refer to exists."""
+
+import csv
+import importlib.util
+import json
+import pathlib
+import re
+import xml.etree.ElementTree as ET
+
+APP = pathlib.Path(__file__).parents[1] / "appstore_insights"
+VIEWS = APP / "default/data/ui/views"
+spec = importlib.util.spec_from_file_location("bd", APP / "tools/build_dashboards.py")
+bd = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bd)
+MACROS = (APP / "default/macros.conf").read_text()
+
+
+def definition(path):
+    return json.loads(ET.parse(path).getroot().find("definition").text)
+
+
+def test_views_are_generated_and_in_the_menu():
+    names = {make().name for make in bd.ALL}
+    assert names == {p.stem for p in VIEWS.glob("*.xml")}
+    for make in bd.ALL:
+        assert (VIEWS / (make().name + ".xml")).read_text() == make().xml()
+    nav = {v.get("name") for v in ET.parse(APP / "default/data/ui/nav/default.xml").getroot().iter("view")}
+    assert names | {"search"} == nav
+
+
+def test_macros_tokens_and_links_exist():
+    known = set(re.findall(r"^\[(\w+)", MACROS, re.M))
+    assert set(re.findall(r"`(\w+)", MACROS)) <= known
+    for path in VIEWS.glob("*.xml"):
+        d = definition(path)
+        tokens = {i["options"]["token"] for i in d["inputs"].values()}
+        for ds in d["dataSources"].values():
+            q = ds["options"]["query"]
+            assert set(re.findall(r"`(\w+)", q)) <= known
+            assert set(re.findall(r"\$(\w+)\$", q)) <= tokens, (path.name, q)
+            assert q.count("[") == q.count("]") and q.count('"') % 2 == 0, q
+        for v in d["visualizations"].values():
+            assert v["dataSources"]["primary"] in d["dataSources"]
+            for h in v["eventHandlers"]:
+                if h["type"] == "drilldown.linkToDashboard":
+                    assert (VIEWS / (h["options"]["dashboard"] + ".xml")).exists()
+
+
+def test_panels_fill_the_grid_without_overlap():
+    for path in VIEWS.glob("*.xml"):
+        rows = {}
+        for s in definition(path)["layout"]["structure"]:
+            rows.setdefault(s["position"]["y"], []).append(s["position"])
+        for y, panels in rows.items():
+            assert sum(p["w"] for p in panels) == bd.W
+            assert len({p["h"] for p in panels}) == 1
+
+
+def test_rates():
+    with open(APP / "lookups/appstore_currency_rates.csv") as f:
+        rates = {r["currency"]: float(r["usd_rate"]) for r in csv.DictReader(f)}
+    assert rates["USD"] == 1 and 0.5 < rates["EUR"] < 2 and 0 < rates["JPY"] < 0.05
+
+
+def test_event_time_comes_from_the_add_on():
+    """CURRENT would replace the report date with the time of collection."""
+    props = (APP.parent / "TA-appstore/package/default/props.conf").read_text()
+    assert props.count("DATETIME_CONFIG = NONE") == len(re.findall(r"^\[", props, re.M))

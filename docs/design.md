@@ -15,4 +15,8 @@ distributed Splunk installs collectors and dashboards on different machines.
 - Sourcetypes start with `apple:asc:` so they cannot clash with existing `appstore:*` data.
 - A missing daily report is retried for 3 days unless Apple says there were no sales.
 - A damaged checkpoint stops the input with an error instead of starting over and duplicating data.
-- Apple Ads will use the Apple Ads Platform API; the Campaign Management API v5 closes on 2027-01-26.
+- Apple Ads uses the Apple Ads Platform API; the Campaign Management API v5 closes on 2027-01-26.
+- `_time` of a report row is noon UTC of the report date (`DATETIME_CONFIG = NONE` keeps the time set by the input).
+- Dashboards: proceeds and ad spend come in many currencies, so totals are estimates in US dollars from an editable
+  lookup. A currency without a rate is listed on the Data Check page instead of being guessed.
+- No dashboards yet for subscriptions and analytics reports: they have not been tried with real data.
