@@ -1,4 +1,4 @@
-# App Store Connect and Apple Ads Add-on for Splunk
+# App Store Connect and Apple Ads in Splunk
 
 Connect your App Store Connect and Apple Ads accounts to Splunk. Collects sales, subscriptions, analytics reports,
 customer reviews, version status and ad campaign reports. The separate app

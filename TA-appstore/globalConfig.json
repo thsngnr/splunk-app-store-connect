@@ -581,8 +581,8 @@
     "meta": {
         "name": "TA-appstore",
         "restRoot": "TA_appstore",
-        "version": "0.3.0",
-        "displayName": "App Store Connect and Apple Ads Add-on for Splunk",
+        "version": "0.3.1",
+        "displayName": "thsngnr Add-on for App Store Connect and Apple Ads",
         "schemaVersion": "0.0.10",
         "supportedThemes": [
             "light",
