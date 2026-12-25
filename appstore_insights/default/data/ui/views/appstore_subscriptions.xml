@@ -247,7 +247,7 @@
           }
         }
       ],
-      "description": "Estimate, after Apple's commission"
+      "description": "Estimate from Apple's proceeds"
     },
     "viz_4": {
       "type": "splunk.singlevalue",

@@ -64,8 +64,14 @@ filter needs it.
   `index=appstore`.
 - The Subscriptions page needs the datasets "Subscription summary" and "Subscription events". Apple reports the state of
   each day, so the page shows the newest report day and never adds up days. Monthly recurring revenue is an estimate:
-  full-price subscriptions only, after Apple's commission, with yearly plans counted as a twelfth of their price.
+  full-price subscriptions only, from the proceeds Apple reports, with yearly plans counted as a twelfth of their price.
 - The world maps are part of Splunk and load nothing from outside. Country names come from the lookup `appstore_countries`.
+- Proceeds come from Apple's reports. Apple has already taken off its commission at your own rate (for example 15% in the
+  App Store Small Business Program, or the standard rate of the region) and the taxes it collects, so there is nothing to set. The Revenue page
+  shows what you keep of the customer price. Apple does not report commission and tax separately.
+- Your own income tax is not in Apple's reports. Set your rate in percent in the macro `appstore_income_tax_percent`
+  (Settings > Advanced search > Search macros) to see "After income tax" on the Revenue page. The default is 0. It is a
+  simple percentage of the proceeds, without costs or allowances.
 - Amounts in USD are estimates. The rates are in the lookup `appstore_currency_rates` (ECB reference rates and official
   dollar pegs of 2026-12-24). Update the file when you need newer rates or another currency.
 

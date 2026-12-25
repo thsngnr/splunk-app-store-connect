@@ -92,3 +92,12 @@ def test_subscription_days_are_never_added_up():
         q = d.ds[v["dataSources"]["primary"]]["options"]["query"]
         if q.startswith("|"):
             assert "report_date=last_day" in q or "timechart span=1d" in q, v["title"]
+
+
+def test_no_commission_rate_is_assumed_and_income_tax_is_off_by_default():
+    macros = (APP / "default/macros.conf").read_text()
+    assert "[appstore_income_tax_percent]\ndefinition = 0\n" in macros
+    sales = macros.split("[appstore_sales]")[1].split("\n[")[0]
+    assert "abs(developer_proceeds)" in sales and not re.search(r"0\.(15|3|7|85)\b", sales)
+    revenue = (APP / "default/data/ui/views/appstore_revenue.xml").read_text()
+    assert "`appstore_income_tax_percent`" in revenue

@@ -225,16 +225,22 @@ def overview():
 
 
 def revenue():
-    d = Dash("appstore_revenue", "Revenue", "Proceeds after Apple's commission, by app, product, country and currency.")
+    d = Dash("appstore_revenue", "Revenue", "What customers paid and what Apple pays you, by app, product, country and currency.")
     d.base(SALES + ' (kind="Purchase" OR proceeds_local!=0)'
            ' | eval paid=if(proceeds_local!=0, units, 0), refunded=if(units<0, abs(units), 0)'
            ' | fillnull value="-" title country_code currency_of_proceeds' + PER_DAY + "sum(units) as units sum(paid) as paid"
            " sum(refunded) as refunded sum(proceeds_local) as proceeds_local sum(proceeds_usd) as proceeds_usd"
-           " latest(usd_rate) as usd_rate by _time app title country_code currency_of_proceeds")
+           " sum(price_usd) as price_usd latest(usd_rate) as usd_rate by _time app title country_code currency_of_proceeds")
     d.row(170,
-          (SV, "Proceeds (USD)", daily("proceeds_usd"), spark(USD, "#6a4ce2"), None, ESTIMATE),
+          (SV, "Customers paid (USD)", daily("price_usd", "paid!=0"), spark(USD), None, "Taxes included"),
+          (SV, "Proceeds (USD)", daily("proceeds_usd"), spark(USD, "#6a4ce2"), None, "What Apple pays you"),
+          (SV, "Share you keep", "| where paid!=0 AND isnotnull(price_usd) AND isnotnull(proceeds_usd)"
+           " | stats sum(price_usd) as price sum(proceeds_usd) as proceeds | eval n=round(100*proceeds/price, 1) | fields n",
+           PCT, None, "After commission and taxes"),
+          (SV, "After income tax (USD)", daily("proceeds_usd") +
+           " | eval left=1-`appstore_income_tax_percent`/100, n=n*left, daily=daily*left | fields _time daily n",
+           spark(USD, "#00b796"), None, "Set your own rate, see README"),
           (SV, "Paid units", daily("paid"), spark(NUM, "#6a4ce2")),
-          (SV, "Countries with proceeds", "| search paid!=0 | stats dc(country_code) as n", NUM),
           (SV, "Refunded units", daily("refunded"), spark(NUM, "#ec4647")))
     d.row(300, (COL, "Proceeds per day by app (USD)", "| search paid!=0 | timechart span=1d limit=7 sum(proceeds_usd) by app | fillnull",
                 STACK, 0.6, ESTIMATE),
@@ -250,6 +256,13 @@ def revenue():
           (PIE, "Proceeds by product (USD)", product % "proceeds_usd", DONUT, 0.5, ESTIMATE),
           (BAR, "Units by product", product % "units" + " | rename n as Units", LABELED, 0.5, "Includes free units, such as trials."))
     d.row(340,
+          (TABLE, "What you keep by country", "| where paid!=0 AND isnotnull(price_usd) AND isnotnull(proceeds_usd)"
+           " | stats sum(price_usd) as price sum(proceeds_usd) as proceeds by country_code" + COUNTRY +
+           " | stats sum(price) as price sum(proceeds) as proceeds by Country | sort - price"
+           " | eval share=round(100*proceeds/price, 1), price=round(price, 2), proceeds=round(proceeds, 2)"
+           ' | rename price as "Customers paid (USD)" proceeds as "Proceeds (USD)" share as "You keep (%)"',
+           table(10, {"You keep (%)": "blue"}), 0.5,
+           "Apple takes off its commission at your own rate and the taxes it collects there."),
           (TABLE, "Proceeds by currency", "| search paid!=0 | stats sum(paid) as units sum(proceeds_local) as local"
            " latest(usd_rate) as rate sum(proceeds_usd) as usd by currency_of_proceeds"
            " | eval local=round(local, 2), usd=round(usd, 2) | sort - usd"
@@ -301,7 +314,7 @@ def subscriptions():
     d.row(170,
           (SV, "Paid subscriptions", now("paid"), spark(NUM), None, "On the newest report day"),
           (SV, "Free trials and offers", now("trial"), spark(NUM, "#00b894"), None, "On the newest report day"),
-          (SV, "Monthly recurring revenue (USD)", now("mrr_usd"), spark(USD, "#6a4ce2"), None, "Estimate, after Apple's commission"),
+          (SV, "Monthly recurring revenue (USD)", now("mrr_usd"), spark(USD, "#6a4ce2"), None, "Estimate from Apple's proceeds"),
           (SV, "Payment problems", now("retry"), spark(NUM, "#ec4647"), None, "Billing retry or grace period"),
           (SV, "Trials turned paid", events + ' event="Paid Subscription from *" | stats sum(quantity) as n | fillnull n', NUM, None,
            "In the time range"),
