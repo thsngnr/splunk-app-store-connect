@@ -2,6 +2,7 @@
   <view name="appstore_overview" default="true" />
   <view name="appstore_revenue" />
   <view name="appstore_subscriptions" />
+  <view name="appstore_discovery" />
   <view name="appstore_downloads" />
   <view name="appstore_ads" />
   <view name="appstore_reviews" />

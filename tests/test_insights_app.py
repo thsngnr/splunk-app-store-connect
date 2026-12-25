@@ -142,3 +142,12 @@ def test_key_detection_matches_the_log_line():
     code = (APP.parent / "TA-appstore/package/bin/apple_input.py").read_text()
     assert 'exc_l="apple_auth_error" Apple rejected the account "%s"' in code
     assert r'rejected the account \"(?<account>[^\"]+)\"' in (APP / "default/savedsearches.conf").read_text()
+
+
+def test_analytics_days_count_only_once():
+    """Apple sends a day up to three times, each time with full totals."""
+    macro = MACROS.split("[appstore_discovery]")[1].split("iseval")[0]
+    assert "eventstats max(processing_date) as latest by app_id report_name date | where processing_date=latest" in macro
+    for path in VIEWS.glob("*.xml"):
+        for ds in definition(path)["dataSources"].values():
+            assert "apple:asc:analytics" not in ds["options"]["query"], path.name  # always through the macro

@@ -1,0 +1,794 @@
+<dashboard version="2" theme="light">
+  <label>Discovery</label>
+  <description>How people find the apps on the App Store: impressions, product page views and first downloads.</description>
+  <definition><![CDATA[
+{
+  "title": "Discovery",
+  "description": "How people find the apps on the App Store: impressions, product page views and first downloads.",
+  "inputs": {
+    "input_time": {
+      "type": "input.timerange",
+      "title": "Time range",
+      "options": {
+        "token": "global_time",
+        "defaultValue": "-30d@d,now"
+      }
+    },
+    "input_app": {
+      "type": "input.dropdown",
+      "title": "App",
+      "dataSources": {
+        "primary": "ds_app"
+      },
+      "options": {
+        "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
+        "token": "app",
+        "defaultValue": "*"
+      },
+      "context": {
+        "formattedConfig": {
+          "number": {
+            "prefix": ""
+          }
+        },
+        "formattedStatics": ">statics | formatByType(formattedConfig)",
+        "statics": [
+          [
+            "All"
+          ],
+          [
+            "*"
+          ]
+        ],
+        "label": ">primary | seriesByName(\"app_name\") | renameSeries(\"label\") | formatByType(formattedConfig)",
+        "value": ">primary | seriesByName(\"app_name\") | renameSeries(\"value\") | formatByType(formattedConfig)"
+      }
+    }
+  },
+  "dataSources": {
+    "ds_app": {
+      "type": "ds.search",
+      "name": "App",
+      "options": {
+        "query": "`appstore_apps` | stats count by app_name | fields app_name"
+      }
+    },
+    "ds_base": {
+      "type": "ds.search",
+      "name": "Shared data",
+      "options": {
+        "query": "`appstore_discovery` | search app=\"$app$\" | bin _time span=1d | stats sum(impressions) as impressions sum(views) as views sum(downloads) as downloads by _time app country_code device source_type"
+      }
+    },
+    "ds_1": {
+      "type": "ds.chain",
+      "name": "Impressions",
+      "options": {
+        "extend": "ds_base",
+        "query": "| timechart span=1d sum(impressions) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
+      }
+    },
+    "ds_2": {
+      "type": "ds.chain",
+      "name": "Product page views",
+      "options": {
+        "extend": "ds_base",
+        "query": "| timechart span=1d sum(views) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
+      }
+    },
+    "ds_3": {
+      "type": "ds.chain",
+      "name": "First downloads",
+      "options": {
+        "extend": "ds_base",
+        "query": "| timechart span=1d sum(downloads) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
+      }
+    },
+    "ds_4": {
+      "type": "ds.chain",
+      "name": "Page views per 100 impressions",
+      "options": {
+        "extend": "ds_base",
+        "query": "| stats sum(views) as part sum(impressions) as whole | eval n=if(whole>0, 100*part/whole, 0) | fields n"
+      }
+    },
+    "ds_5": {
+      "type": "ds.chain",
+      "name": "Downloads per 100 impressions",
+      "options": {
+        "extend": "ds_base",
+        "query": "| stats sum(downloads) as part sum(impressions) as whole | eval n=if(whole>0, 100*part/whole, 0) | fields n"
+      }
+    },
+    "ds_6": {
+      "type": "ds.chain",
+      "name": "Impressions per day by app",
+      "options": {
+        "extend": "ds_base",
+        "query": "| timechart span=1d limit=7 sum(impressions) by app"
+      }
+    },
+    "ds_7": {
+      "type": "ds.chain",
+      "name": "Page views and first downloads per day",
+      "options": {
+        "extend": "ds_base",
+        "query": "| timechart span=1d sum(views) as \"Page views\" sum(downloads) as \"First downloads\""
+      }
+    },
+    "ds_8": {
+      "type": "ds.chain",
+      "name": "Apps",
+      "options": {
+        "extend": "ds_base",
+        "query": "| stats sparkline(sum(impressions), 1d) as trend sum(impressions) as impressions sum(views) as views sum(downloads) as downloads by app | where impressions+views+downloads>0 | eval view_rate=if(impressions>0, round(100*views/impressions, 1), null()), rate=if(impressions>0, round(100*downloads/impressions, 1), null()) | sort 0 - impressions | table app trend impressions views downloads view_rate rate | rename impressions as Impressions views as \"Page views\" downloads as \"First downloads\" view_rate as \"Views per 100 impressions\" rate as \"Downloads per 100 impressions\" app as App trend as \"Impressions per day\""
+      }
+    },
+    "ds_9": {
+      "type": "ds.chain",
+      "name": "Where people come from",
+      "options": {
+        "extend": "ds_base",
+        "query": "| stats sum(impressions) as impressions sum(views) as views sum(downloads) as downloads by source_type | where impressions+views+downloads>0 | eval view_rate=if(impressions>0, round(100*views/impressions, 1), null()), rate=if(impressions>0, round(100*downloads/impressions, 1), null()) | sort 0 - impressions | table source_type impressions views downloads view_rate rate | rename impressions as Impressions views as \"Page views\" downloads as \"First downloads\" view_rate as \"Views per 100 impressions\" rate as \"Downloads per 100 impressions\" source_type as Source"
+      }
+    },
+    "ds_10": {
+      "type": "ds.chain",
+      "name": "First downloads by source",
+      "options": {
+        "extend": "ds_base",
+        "query": "| stats sum(downloads) as n by source_type | where n>0 | sort - n"
+      }
+    },
+    "ds_11": {
+      "type": "ds.chain",
+      "name": "Impressions around the world",
+      "options": {
+        "extend": "ds_base",
+        "query": "| stats sum(impressions) as value by country_code | lookup appstore_countries iso2 AS country_code OUTPUT country AS Country | eval Country=coalesce(Country, country_code) | stats sum(value) as value by Country | where value>0 | eval value=round(value, 2) | sort - value | rename value as \"Impressions\""
+      }
+    },
+    "ds_12": {
+      "type": "ds.chain",
+      "name": "Countries",
+      "options": {
+        "extend": "ds_base",
+        "query": "| stats sum(impressions) as impressions sum(views) as views sum(downloads) as downloads by country_code | where impressions+views+downloads>0 | eval view_rate=if(impressions>0, round(100*views/impressions, 1), null()), rate=if(impressions>0, round(100*downloads/impressions, 1), null()) | sort 0 - impressions | lookup appstore_countries iso2 AS country_code OUTPUT country AS Country | eval Country=coalesce(Country, country_code) | table Country impressions views downloads view_rate rate | rename impressions as Impressions views as \"Page views\" downloads as \"First downloads\" view_rate as \"Views per 100 impressions\" rate as \"Downloads per 100 impressions\""
+      }
+    },
+    "ds_13": {
+      "type": "ds.chain",
+      "name": "Impressions by device",
+      "options": {
+        "extend": "ds_base",
+        "query": "| stats sum(impressions) as n by device | where n>0 | sort - n"
+      }
+    },
+    "ds_14": {
+      "type": "ds.chain",
+      "name": "First downloads by device",
+      "options": {
+        "extend": "ds_base",
+        "query": "| stats sum(downloads) as n by device | where n>0 | sort - n"
+      }
+    }
+  },
+  "visualizations": {
+    "viz_1": {
+      "type": "splunk.singlevalue",
+      "title": "Impressions",
+      "options": {
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#257de0"
+      },
+      "dataSources": {
+        "primary": "ds_1"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_2": {
+      "type": "splunk.singlevalue",
+      "title": "Product page views",
+      "options": {
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#6a4ce2"
+      },
+      "dataSources": {
+        "primary": "ds_2"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_3": {
+      "type": "splunk.singlevalue",
+      "title": "First downloads",
+      "options": {
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#00b894"
+      },
+      "dataSources": {
+        "primary": "ds_3"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_4": {
+      "type": "splunk.singlevalue",
+      "title": "Page views per 100 impressions",
+      "options": {
+        "numberPrecision": 1
+      },
+      "dataSources": {
+        "primary": "ds_4"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_5": {
+      "type": "splunk.singlevalue",
+      "title": "Downloads per 100 impressions",
+      "options": {
+        "numberPrecision": 1
+      },
+      "dataSources": {
+        "primary": "ds_5"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Many people download from the search results, without a page view."
+    },
+    "viz_6": {
+      "type": "splunk.column",
+      "title": "Impressions per day by app",
+      "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
+        "legendDisplay": "bottom",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ],
+        "stackMode": "stacked",
+        "seriesColorsByField": {
+          "OTHER": "#8a94a3"
+        }
+      },
+      "dataSources": {
+        "primary": "ds_6"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_7": {
+      "type": "splunk.line",
+      "title": "Page views and first downloads per day",
+      "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
+        "legendDisplay": "bottom",
+        "seriesColorsByField": {
+          "Page views": "#6a4ce2",
+          "First downloads": "#00b894"
+        }
+      },
+      "dataSources": {
+        "primary": "ds_7"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_8": {
+      "type": "splunk.table",
+      "title": "Apps",
+      "options": {
+        "count": 10,
+        "columnFormat": {
+          "Impressions": {
+            "rowBackgroundColors": "> table | seriesByName(\"Impressions\") | gradient(shade0)"
+          },
+          "First downloads": {
+            "rowBackgroundColors": "> table | seriesByName(\"First downloads\") | gradient(shade1)"
+          },
+          "Impressions per day": {
+            "sparklineTypes": "> table | seriesByName(\"Impressions per day\") | pick(trendType)",
+            "sparklineColors": "> table | seriesByName(\"Impressions per day\") | pick(trendColor)",
+            "sparklineAreaColors": "> table | seriesByName(\"Impressions per day\") | pick(trendArea)"
+          }
+        }
+      },
+      "dataSources": {
+        "primary": "ds_8"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "context": {
+        "shade0": {
+          "colors": [
+            "#ffffff",
+            "#a9cdf7"
+          ]
+        },
+        "shade1": {
+          "colors": [
+            "#ffffff",
+            "#9fe3d0"
+          ]
+        },
+        "trendType": [
+          "area"
+        ],
+        "trendColor": [
+          "#257de0"
+        ],
+        "trendArea": [
+          "#a9cdf7"
+        ]
+      }
+    },
+    "viz_9": {
+      "type": "splunk.table",
+      "title": "Where people come from",
+      "options": {
+        "count": 6,
+        "columnFormat": {
+          "Impressions": {
+            "rowBackgroundColors": "> table | seriesByName(\"Impressions\") | gradient(shade0)"
+          },
+          "First downloads": {
+            "rowBackgroundColors": "> table | seriesByName(\"First downloads\") | gradient(shade1)"
+          }
+        }
+      },
+      "dataSources": {
+        "primary": "ds_9"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "context": {
+        "shade0": {
+          "colors": [
+            "#ffffff",
+            "#a9cdf7"
+          ]
+        },
+        "shade1": {
+          "colors": [
+            "#ffffff",
+            "#9fe3d0"
+          ]
+        }
+      },
+      "description": "Apple counts impressions only inside the App Store."
+    },
+    "viz_10": {
+      "type": "splunk.pie",
+      "title": "First downloads by source",
+      "options": {
+        "showDonutHole": true,
+        "labelDisplay": "valuesAndPercentage",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ]
+      },
+      "dataSources": {
+        "primary": "ds_10"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_11": {
+      "type": "splunk.map",
+      "title": "Impressions around the world",
+      "options": {
+        "layers": [
+          {
+            "type": "choropleth",
+            "source": "geo://default/world",
+            "areaIds": "> primary | seriesByName(\"Country\")",
+            "areaValues": "> primary | seriesByName(\"Impressions\")",
+            "dataColors": "> areaValues | gradient(mapColors)",
+            "choroplethOpacity": 1,
+            "choroplethEmptyAreaColor": "#e4e8ee",
+            "choroplethStrokeColor": "#ffffff"
+          }
+        ],
+        "center": [
+          30,
+          10
+        ],
+        "zoom": 0.7,
+        "showBaseLayer": false,
+        "showZoomControls": false,
+        "showScale": false
+      },
+      "dataSources": {
+        "primary": "ds_11"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "context": {
+        "mapColors": {
+          "colors": [
+            "#cfe2fb",
+            "#5b9ff0",
+            "#0b3f86"
+          ]
+        }
+      }
+    },
+    "viz_12": {
+      "type": "splunk.table",
+      "title": "Countries",
+      "options": {
+        "count": 8,
+        "columnFormat": {
+          "Impressions": {
+            "rowBackgroundColors": "> table | seriesByName(\"Impressions\") | gradient(shade0)"
+          },
+          "First downloads": {
+            "rowBackgroundColors": "> table | seriesByName(\"First downloads\") | gradient(shade1)"
+          }
+        }
+      },
+      "dataSources": {
+        "primary": "ds_12"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "context": {
+        "shade0": {
+          "colors": [
+            "#ffffff",
+            "#a9cdf7"
+          ]
+        },
+        "shade1": {
+          "colors": [
+            "#ffffff",
+            "#9fe3d0"
+          ]
+        }
+      }
+    },
+    "viz_13": {
+      "type": "splunk.pie",
+      "title": "Impressions by device",
+      "options": {
+        "showDonutHole": true,
+        "labelDisplay": "valuesAndPercentage",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ]
+      },
+      "dataSources": {
+        "primary": "ds_13"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_14": {
+      "type": "splunk.pie",
+      "title": "First downloads by device",
+      "options": {
+        "showDonutHole": true,
+        "labelDisplay": "valuesAndPercentage",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ]
+      },
+      "dataSources": {
+        "primary": "ds_14"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    }
+  },
+  "defaults": {
+    "dataSources": {
+      "ds.search": {
+        "options": {
+          "queryParameters": {
+            "earliest": "$global_time.earliest$",
+            "latest": "$global_time.latest$"
+          }
+        }
+      }
+    }
+  },
+  "layout": {
+    "type": "grid",
+    "options": {
+      "width": 1440,
+      "height": 1770
+    },
+    "structure": [
+      {
+        "item": "viz_1",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "w": 288,
+          "h": 170
+        }
+      },
+      {
+        "item": "viz_2",
+        "type": "block",
+        "position": {
+          "x": 288,
+          "y": 0,
+          "w": 288,
+          "h": 170
+        }
+      },
+      {
+        "item": "viz_3",
+        "type": "block",
+        "position": {
+          "x": 576,
+          "y": 0,
+          "w": 288,
+          "h": 170
+        }
+      },
+      {
+        "item": "viz_4",
+        "type": "block",
+        "position": {
+          "x": 864,
+          "y": 0,
+          "w": 288,
+          "h": 170
+        }
+      },
+      {
+        "item": "viz_5",
+        "type": "block",
+        "position": {
+          "x": 1152,
+          "y": 0,
+          "w": 288,
+          "h": 170
+        }
+      },
+      {
+        "item": "viz_6",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 170,
+          "w": 720,
+          "h": 300
+        }
+      },
+      {
+        "item": "viz_7",
+        "type": "block",
+        "position": {
+          "x": 720,
+          "y": 170,
+          "w": 720,
+          "h": 300
+        }
+      },
+      {
+        "item": "viz_8",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 470,
+          "w": 1440,
+          "h": 320
+        }
+      },
+      {
+        "item": "viz_9",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 790,
+          "w": 1008,
+          "h": 300
+        }
+      },
+      {
+        "item": "viz_10",
+        "type": "block",
+        "position": {
+          "x": 1008,
+          "y": 790,
+          "w": 432,
+          "h": 300
+        }
+      },
+      {
+        "item": "viz_11",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 1090,
+          "w": 720,
+          "h": 380
+        }
+      },
+      {
+        "item": "viz_12",
+        "type": "block",
+        "position": {
+          "x": 720,
+          "y": 1090,
+          "w": 720,
+          "h": 380
+        }
+      },
+      {
+        "item": "viz_13",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 1470,
+          "w": 720,
+          "h": 300
+        }
+      },
+      {
+        "item": "viz_14",
+        "type": "block",
+        "position": {
+          "x": 720,
+          "y": 1470,
+          "w": 720,
+          "h": 300
+        }
+      }
+    ],
+    "globalInputs": [
+      "input_time",
+      "input_app"
+    ]
+  }
+}
+  ]]></definition>
+</dashboard>

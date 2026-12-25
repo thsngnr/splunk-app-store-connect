@@ -59,7 +59,7 @@ sourcetype="apple:ads:campaign" | sort 0 - collected_at | dedup row_id
 
 ## Dashboards
 
-Install `appstore_insights` on the search head. It has eight pages: Overview, Revenue, Subscriptions, Downloads,
+Install `appstore_insights` on the search head. It has nine pages: Overview, Revenue, Subscriptions, Discovery, Downloads,
 Ad Performance, Reviews and Versions, Changes and Access, and Data Check. Select **Apps and versions** in the App Store Connect input, the app
 filter needs it.
 
@@ -68,6 +68,10 @@ filter needs it.
 - The Subscriptions page needs the datasets "Subscription summary" and "Subscription events". Apple reports the state of
   each day, so the page shows the newest report day and never adds up days. Monthly recurring revenue is an estimate:
   full-price subscriptions only, from the proceeds Apple reports, with yearly plans counted as a twelfth of their price.
+- The Discovery page needs the data set "Analytics reports". Its first downloads come from those reports and can be slightly
+  lower than on the Downloads page, which uses the sales reports.
+- For your own searches: the installation report also has the field `download_type`, so always choose one `report_name` before
+  you add up downloads.
 - The world maps are part of Splunk and load nothing from outside. Country names come from the lookup `appstore_countries`.
 - Proceeds come from Apple's reports. Apple has already taken off its commission at your own rate (for example 15% in the
   App Store Small Business Program, or the standard rate of the region) and the taxes it collects, so there is nothing to set. The Revenue page

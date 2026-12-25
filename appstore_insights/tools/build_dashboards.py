@@ -299,6 +299,47 @@ def downloads():
     return d
 
 
+def discovery():
+    d = Dash("appstore_discovery", "Discovery", "How people find the apps on the App Store: impressions, product page views and first downloads.")
+    d.base("`appstore_discovery`" + BY_APP + PER_DAY + "sum(impressions) as impressions sum(views) as views"
+           " sum(downloads) as downloads by _time app country_code device source_type")
+    sums = "sum(impressions) as impressions sum(views) as views sum(downloads) as downloads"
+    rates = (" | where impressions+views+downloads>0 | eval view_rate=if(impressions>0, round(100*views/impressions, 1), null()),"
+             " rate=if(impressions>0, round(100*downloads/impressions, 1), null()) | sort 0 - impressions")
+    names = (' impressions views downloads view_rate rate | rename impressions as Impressions views as "Page views" downloads as "First downloads"'
+             ' view_rate as "Views per 100 impressions" rate as "Downloads per 100 impressions"')
+    shade = {"Impressions": "blue", "First downloads": "green"}
+
+    def rate(field):
+        return "| stats sum(%s) as part sum(impressions) as whole | eval n=if(whole>0, 100*part/whole, 0) | fields n" % field
+
+    d.row(170,
+          (SV, "Impressions", daily("impressions"), spark(NUM)),
+          (SV, "Product page views", daily("views"), spark(NUM, "#6a4ce2")),
+          (SV, "First downloads", daily("downloads"), spark(NUM, "#00b894")),
+          (SV, "Page views per 100 impressions", rate("views"), {"numberPrecision": 1}),
+          (SV, "Downloads per 100 impressions", rate("downloads"), {"numberPrecision": 1}, None,
+           "Many people download from the search results, without a page view."))
+    d.row(300,
+          (COL, "Impressions per day by app", "| timechart span=1d limit=7 sum(impressions) by app", STACK),
+          (LINE, "Page views and first downloads per day", '| timechart span=1d sum(views) as "Page views" sum(downloads) as "First downloads"',
+           dict(PLAIN, legendDisplay="bottom", seriesColorsByField={"Page views": "#6a4ce2", "First downloads": "#00b894"})))
+    d.row(320, (TABLE, "Apps", "| stats sparkline(sum(impressions), 1d) as trend " + sums + " by app" + rates +
+                " | table app trend" + names + ' app as App trend as "Impressions per day"',
+                table(10, shade, trend=["Impressions per day"])))
+    d.row(300,
+          (TABLE, "Where people come from", "| stats " + sums + " by source_type" + rates + " | table source_type" + names +
+           " source_type as Source", table(6, shade), 0.7, "Apple counts impressions only inside the App Store."),
+          (PIE, "First downloads by source", "| stats sum(downloads) as n by source_type | where n>0 | sort - n", DONUT))
+    d.row(380,
+          (MAP, "Impressions around the world", by_country("impressions", "", "Impressions"), world("Impressions"), 0.5),
+          (TABLE, "Countries", "| stats " + sums + " by country_code" + rates + COUNTRY + " | table Country" + names, table(8, shade)))
+    d.row(300,
+          (PIE, "Impressions by device", "| stats sum(impressions) as n by device | where n>0 | sort - n", DONUT),
+          (PIE, "First downloads by device", "| stats sum(downloads) as n by device | where n>0 | sort - n", DONUT))
+    return d
+
+
 def subscriptions():
     d = Dash("appstore_subscriptions", "Subscriptions", "Active subscriptions, trials, recurring revenue and what subscribers do.")
     d.base("`appstore_subscriptions`" + BY_APP + PER_DAY + "sum(paid) as paid sum(trial) as trial sum(retry) as retry"
@@ -486,7 +527,7 @@ def data_check():
     return d
 
 
-ALL = (overview, revenue, subscriptions, downloads, ad_performance, reviews, changes, data_check)
+ALL = (overview, revenue, subscriptions, discovery, downloads, ad_performance, reviews, changes, data_check)
 
 if __name__ == "__main__":
     os.makedirs(VIEWS, exist_ok=True)
