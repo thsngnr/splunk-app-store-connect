@@ -8,11 +8,21 @@ For **Splunk Enterprise 10.2 and later** (Python 3.13). Not affiliated with Appl
 
 ![Overview dashboard with sample data](docs/images/overview.jpg)
 
-| Countries and apps | Revenue | Discovery |
+| Revenue | Subscriptions | Discovery |
 |---|---|---|
-| ![Overview, map and apps](docs/images/overview-countries.jpg) | ![Revenue dashboard](docs/images/revenue.jpg) | ![Discovery dashboard](docs/images/discovery.jpg) |
+| ![Revenue](docs/images/revenue.jpg) | ![Subscriptions](docs/images/subscriptions.jpg) | ![Discovery](docs/images/discovery.jpg) |
+
+| Downloads | Ad Performance | Reviews and Versions |
+|---|---|---|
+| ![Downloads](docs/images/downloads.jpg) | ![Ad Performance](docs/images/ads.jpg) | ![Reviews and Versions](docs/images/reviews.jpg) |
+
+| Countries and apps | Changes and Access | Data Check |
+|---|---|---|
+| ![Overview, map and apps](docs/images/overview2.jpg) | ![Changes and Access](docs/images/changes.jpg) | ![Data Check](docs/images/datacheck.jpg) |
 
 The pictures show made-up sample data.
+
+New here? The [step-by-step guide](docs/add-on-guide.md) goes from the keys at Apple to the first dashboard.
 
 ## Install
 
@@ -165,4 +175,4 @@ uv pip install -p .venv pytest cryptography==44.0.2 urllib3==1.26.20 PySocks cer
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Apple, App Store Connect and Apple Ads are trademarks of Apple Inc.

@@ -17,6 +17,12 @@ CONFIGURE
   2. Go to Inputs, create an input, choose the data and an existing index.
   Sales and subscription reports also need the vendor number from Payments and Financial Reports.
 
+  Step by step, with pictures: https://github.com/thsngnr/splunk-app-store-connect/blob/main/docs/add-on-guide.md
+
+CHECK
+  index=<your index> sourcetype IN (apple:asc:*, apple:ads:*) | stats count by sourcetype
+  Search the last 30 days: sales rows carry the date of the report, not the time of collection.
+
 EXTERNAL DATA SOURCES
   The add-on contacts api.appstoreconnect.apple.com, api.ads.apple.com and appleid.apple.com over HTTPS, and the
   download addresses Apple gives for the files of the analytics reports. It contacts nothing else.
