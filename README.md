@@ -4,7 +4,27 @@ Connect your App Store Connect and Apple Ads accounts to Splunk. Collects sales,
 customer reviews, version status and ad campaign reports. The separate app
 `appstore_insights` shows the data on dashboards.
 
-For **Splunk Enterprise 10.2 and later** (Python 3.13). Not affiliated with Apple.
+For **Splunk Enterprise 10.2 and later** (Python 3.13). Not affiliated with Apple or Splunk.
+
+![Overview dashboard with sample data](docs/images/overview.jpg)
+
+| Countries and apps | Revenue | Discovery |
+|---|---|---|
+| ![Overview, map and apps](docs/images/overview-countries.jpg) | ![Revenue dashboard](docs/images/revenue.jpg) | ![Discovery dashboard](docs/images/discovery.jpg) |
+
+The pictures show made-up sample data.
+
+## Install
+
+There are two packages. Build them with `./build.sh` (see [Develop](#develop)), then install them in Splunk with
+**Apps > Manage Apps > Install app from file** and restart Splunk.
+
+| Package | What it does | Where |
+|---|---|---|
+| `TA-appstore` | Accounts, inputs and collection | the server that collects the data, and the search head for the field and tag settings |
+| `appstore_insights` | Dashboards and detections | the search head |
+
+On a single Splunk server install both there. Choose an existing index for the data in each input.
 
 ## Set up App Store Connect
 
@@ -111,6 +131,14 @@ They read the hour before, by the time of the event. Set the macro `appstore_ind
 Column names of Apple's reports become lower case field names with underscores (`Developer Proceeds` is
 `developer_proceeds`).
 
+## Privacy and security
+
+- Splunk stores the private keys encrypted, and they never leave the server: Apple only gets short-lived signed tokens.
+- The add-on only contacts Apple, and the download addresses Apple gives for the files of the analytics reports.
+- Use a key with the smallest role that can read what you want to collect.
+- Reviews contain reviewer nicknames. The optional data about users contains names and email addresses. Choose the index
+  and its access accordingly.
+
 ## Good to know
 
 - **Analytics reports** are only generated after they are requested once per app, with an Admin key. The input can do
@@ -125,7 +153,6 @@ Column names of Apple's reports become lower case field names with underscores (
   | where processing_date=latest
   ```
 - A review that is edited or answered within 30 days is written again. Use `| dedup review_id` for the current text.
-- Apple's data contains reviewer nicknames. Choose the index and its access accordingly.
 
 ## Develop
 
@@ -136,4 +163,6 @@ uv pip install -p .venv pytest cryptography==44.0.2 urllib3==1.26.20 PySocks cer
 .venv/bin/python -m pytest
 ```
 
-MIT License
+## License
+
+[MIT](LICENSE)

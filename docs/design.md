@@ -20,7 +20,8 @@ distributed Splunk installs collectors and dashboards on different machines.
 - Dashboards: proceeds and ad spend come in many currencies, so totals are estimates in US dollars from an editable
   lookup. A currency without a rate is listed on the Data Check page instead of being guessed.
 - Charts first, tables for detail: maps, donuts and trend lines come from Dashboard Studio itself, without extra packages.
-- No dashboard yet for analytics reports: they have not been tried with real data.
+- The Discovery dashboard uses only the analytics reports about discovery and downloads. Reports about sessions and
+  deletions are collected, but Apple leaves them out for small apps, so they have no dashboard.
 
 **Changes:** the collector compares states, because only it knows the last one for sure; a search would need a long time
 range and would miss deleted things. A list that could not be read completely never produces "deleted". Detections are in
