@@ -1,0 +1,358 @@
+{
+    "pages": {
+        "configuration": {
+            "title": "Configuration",
+            "description": "Connect your App Store Connect accounts.",
+            "tabs": [
+                {
+                    "name": "account",
+                    "title": "App Store Connect",
+                    "restHandlerModule": "appstore_account_validation",
+                    "restHandlerClass": "AccountHandler",
+                    "table": {
+                        "actions": [
+                            "edit",
+                            "delete",
+                            "clone"
+                        ],
+                        "header": [
+                            {
+                                "label": "Name",
+                                "field": "name"
+                            },
+                            {
+                                "label": "Issuer ID",
+                                "field": "issuer_id"
+                            },
+                            {
+                                "label": "Key ID",
+                                "field": "key_id"
+                            },
+                            {
+                                "label": "Vendor number",
+                                "field": "vendor_number"
+                            }
+                        ]
+                    },
+                    "entity": [
+                        {
+                            "type": "text",
+                            "label": "Name",
+                            "field": "name",
+                            "help": "A unique name for this App Store Connect account.",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Name must begin with a letter and contain only letters, digits and underscores.",
+                                    "pattern": "^[a-zA-Z]\\w*$"
+                                },
+                                {
+                                    "type": "string",
+                                    "errorMsg": "Length must be between 1 and 100",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "Issuer ID",
+                            "field": "issuer_id",
+                            "help": "App Store Connect > Users and Access > Integrations > App Store Connect API > Team Keys.",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Issuer ID is a UUID",
+                                    "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "Key ID",
+                            "field": "key_id",
+                            "help": "Key ID of the team key. The Sales and Reports role covers sales and existing analytics reports.",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Key ID consists of capital letters and digits",
+                                    "pattern": "^[A-Z0-9]{8,20}$"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "file",
+                            "label": "Private key (.p8)",
+                            "field": "private_key",
+                            "help": "The AuthKey_XXXX.p8 file downloaded from App Store Connect. It is stored encrypted by Splunk.",
+                            "required": true,
+                            "encrypted": true,
+                            "options": {
+                                "maxFileSize": 10,
+                                "fileSupportMessage": "AuthKey_XXXX.p8",
+                                "supportedFileTypes": [
+                                    "p8"
+                                ]
+                            }
+                        },
+                        {
+                            "type": "text",
+                            "label": "Vendor number",
+                            "field": "vendor_number",
+                            "help": "Needed for sales and subscription reports. App Store Connect > Payments and Financial Reports, top left corner.",
+                            "required": false,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Digits only",
+                                    "pattern": "^\\d{0,15}$"
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "type": "proxyTab"
+                },
+                {
+                    "type": "loggingTab"
+                }
+            ]
+        },
+        "inputs": {
+            "title": "Inputs",
+            "description": "Choose what to collect from App Store Connect.",
+            "services": [
+                {
+                    "name": "appstore_connect",
+                    "title": "App Store Connect",
+                    "inputHelperModule": "appstore_connect_helper",
+                    "entity": [
+                        {
+                            "type": "text",
+                            "label": "Name",
+                            "field": "name",
+                            "help": "A unique name for the data input.",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Name must begin with a letter and contain only letters, digits and underscores.",
+                                    "pattern": "^[a-zA-Z]\\w*$"
+                                },
+                                {
+                                    "type": "string",
+                                    "errorMsg": "Length must be between 1 and 100",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                }
+                            ]
+                        },
+                        {
+                            "type": "singleSelect",
+                            "label": "Account",
+                            "field": "account",
+                            "help": "Account defined on the Configuration page.",
+                            "required": true,
+                            "options": {
+                                "referenceName": "account"
+                            }
+                        },
+                        {
+                            "type": "multipleSelect",
+                            "label": "Data to collect",
+                            "field": "datasets",
+                            "required": true,
+                            "defaultValue": "sales|reviews|inventory",
+                            "options": {
+                                "delimiter": "|",
+                                "items": [
+                                    {
+                                        "value": "sales",
+                                        "label": "Sales and downloads, daily (apple:asc:sales)"
+                                    },
+                                    {
+                                        "value": "subscriptions",
+                                        "label": "Subscription summary, daily (apple:asc:subscription)"
+                                    },
+                                    {
+                                        "value": "subscription_events",
+                                        "label": "Subscription events, daily (apple:asc:subscription_event)"
+                                    },
+                                    {
+                                        "value": "analytics",
+                                        "label": "Analytics reports (apple:asc:analytics)"
+                                    },
+                                    {
+                                        "value": "reviews",
+                                        "label": "Customer reviews (apple:asc:review)"
+                                    },
+                                    {
+                                        "value": "inventory",
+                                        "label": "Apps and version status (apple:asc:app, apple:asc:version)"
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "type": "text",
+                            "label": "App IDs",
+                            "field": "app_ids",
+                            "help": "Optional. Comma separated Apple IDs. Limits analytics, reviews and inventory to these apps. Sales reports always cover the whole account.",
+                            "required": false,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Digits separated by commas",
+                                    "pattern": "^[\\d,\\s]*$"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "interval",
+                            "label": "Interval",
+                            "field": "interval",
+                            "defaultValue": "3600",
+                            "help": "Seconds. Apple publishes daily reports once a day; one hour is enough.",
+                            "required": true,
+                            "options": {
+                                "range": [
+                                    300,
+                                    86400
+                                ]
+                            }
+                        },
+                        {
+                            "type": "index",
+                            "label": "Index",
+                            "field": "index",
+                            "defaultValue": "default",
+                            "required": true
+                        },
+                        {
+                            "type": "text",
+                            "label": "Initial backfill (days)",
+                            "field": "backfill_days",
+                            "defaultValue": "30",
+                            "help": "How far back daily reports are read on the first run. Apple keeps daily sales reports for 365 days.",
+                            "required": false,
+                            "validators": [
+                                {
+                                    "type": "number",
+                                    "range": [
+                                        1,
+                                        364
+                                    ],
+                                    "errorMsg": "Must be between 1 and 364"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "textarea",
+                            "label": "Analytics report names",
+                            "field": "analytics_reports",
+                            "help": "One per line, exactly as Apple names them. Leave empty for the default set (downloads, engagement, sessions, installs and deletions, purchases).",
+                            "required": false
+                        },
+                        {
+                            "type": "checkbox",
+                            "label": "Request analytics reports",
+                            "field": "create_analytics_requests",
+                            "defaultValue": false,
+                            "help": "Apple only generates analytics reports after they are requested once per app. If selected, the add-on requests them for apps that have none. This needs a key with the Admin role, and is the only change the add-on makes in App Store Connect.",
+                            "required": false
+                        }
+                    ]
+                }
+            ],
+            "table": {
+                "actions": [
+                    "edit",
+                    "delete",
+                    "clone"
+                ],
+                "header": [
+                    {
+                        "label": "Name",
+                        "field": "name"
+                    },
+                    {
+                        "label": "Account",
+                        "field": "account"
+                    },
+                    {
+                        "label": "Data",
+                        "field": "datasets"
+                    },
+                    {
+                        "label": "Interval",
+                        "field": "interval"
+                    },
+                    {
+                        "label": "Index",
+                        "field": "index"
+                    },
+                    {
+                        "label": "Status",
+                        "field": "disabled"
+                    }
+                ],
+                "moreInfo": [
+                    {
+                        "label": "Name",
+                        "field": "name"
+                    },
+                    {
+                        "label": "Account",
+                        "field": "account"
+                    },
+                    {
+                        "label": "Data",
+                        "field": "datasets"
+                    },
+                    {
+                        "label": "App IDs",
+                        "field": "app_ids"
+                    },
+                    {
+                        "label": "Interval",
+                        "field": "interval"
+                    },
+                    {
+                        "label": "Index",
+                        "field": "index"
+                    },
+                    {
+                        "label": "Initial backfill (days)",
+                        "field": "backfill_days"
+                    },
+                    {
+                        "label": "Status",
+                        "field": "disabled",
+                        "mapping": {
+                            "true": "Inactive",
+                            "false": "Active"
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "meta": {
+        "name": "TA-appstore",
+        "restRoot": "TA_appstore",
+        "version": "0.1.0",
+        "displayName": "App Store Connect Add-on for Splunk",
+        "schemaVersion": "0.0.10",
+        "supportedThemes": [
+            "light",
+            "dark"
+        ],
+        "supportedPythonVersion": [
+            "3.13"
+        ]
+    }
+}

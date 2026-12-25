@@ -1,0 +1,10 @@
+.DS_Store
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+build/
+dist/
+# never commit Apple private keys
+*.p8
+*.pem

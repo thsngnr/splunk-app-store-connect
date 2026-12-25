@@ -1,0 +1,18 @@
+# Design
+
+**Why:** an open source way to get App Store Connect and Apple Ads data into Splunk, with accounts connected from
+Splunk's own settings screens. No comparable app was in the Splunkbase list of 2026-12-20.
+
+**Goals:** several accounts; no duplicates after an interruption; one failing data set does not stop the others.
+**Non-goals:** changing apps or campaigns; receiving App Store Server Notifications (needs a public endpoint).
+
+**Approaches:** one package (simpler to install) or an add-on plus a dashboard app. Chosen: two packages, because
+distributed Splunk installs collectors and dashboards on different machines.
+
+**Decisions**
+- Built with Splunk's UCC framework. No native libraries are bundled; ES256 signing uses the `cryptography` package in
+  Splunk's Python.
+- Sourcetypes start with `apple:asc:` so they cannot clash with existing `appstore:*` data.
+- A missing daily report is retried for 3 days unless Apple says there were no sales.
+- A damaged checkpoint stops the input with an error instead of starting over and duplicating data.
+- Apple Ads will use the Apple Ads Platform API; the Campaign Management API v5 closes on 2027-01-26.
