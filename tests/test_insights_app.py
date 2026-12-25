@@ -1,5 +1,6 @@
 """The dashboard app: generated files are current, and everything they refer to exists."""
 
+import configparser
 import csv
 import importlib.util
 import json
@@ -70,9 +71,13 @@ def test_event_time_comes_from_the_add_on():
     assert props.count("DATETIME_CONFIG = NONE") == len(re.findall(r"^\[", props, re.M))
 
 
-def test_nothing_is_shared_with_other_apps():
+def test_only_detections_and_their_macro_are_shared():
     """Another app may have macros or lookups with the same names."""
-    assert "export = system" not in (APP / "metadata/default.meta").read_text()
+    meta = (APP / "metadata/default.meta").read_text()
+    shared = [part.split("]")[0] for part in meta.split("[")[1:] if "export = system" in part]
+    assert shared == ["savedsearches", "macros/appstore_index"]
+    used = set(re.findall(r"`(\w+)", (APP / "default/savedsearches.conf").read_text()))
+    assert used == {"appstore_index"}
 
 
 def test_countries_and_lookups_exist():
@@ -101,3 +106,39 @@ def test_no_commission_rate_is_assumed_and_income_tax_is_off_by_default():
     assert "abs(developer_proceeds)" in sales and not re.search(r"0\.(15|3|7|85)\b", sales)
     revenue = (APP / "default/data/ui/views/appstore_revenue.xml").read_text()
     assert "`appstore_income_tax_percent`" in revenue
+
+
+def test_detections_are_off_and_complete():
+    conf = configparser.RawConfigParser(strict=True, delimiters=("=",), interpolation=None)
+    conf.optionxform = str
+    conf.read(APP / "default/savedsearches.conf")
+    known = set(re.findall(r"^\[(\w+)", MACROS, re.M))
+    assert len(conf.sections()) == 5
+    for name in conf.sections():
+        s = conf[name]
+        assert s["disabled"] == "1" and name.endswith(" - Rule")
+        assert set(re.findall(r"`(\w+)", s["search"])) <= known
+        for key in ("action.correlationsearch.annotations", "action.notable.param._entities",
+                    "action.notable.param.drilldown_searches"):
+            json.loads(s[key])
+        # Every field that a finding shows or groups by comes out of the search
+        used = set(re.findall(r"\$(\w+)\$", s["action.notable.param.rule_title"] + s["action.notable.param.rule_description"]))
+        used |= {e["risk_object_field"] for e in json.loads(s["action.notable.param._entities"])}
+        used |= set(re.split(r"[,\s]+", s["alert.suppress.fields"] + "," + s["action.notable.param.nes_fields"]))
+        last = s["search"].split("|")[-1]
+        assert used <= set(re.findall(r"\w+", last)), (name, used)
+
+
+def test_addon_tags_point_to_eventtypes():
+    default = APP.parent / "TA-appstore/package/default"
+    types = set(re.findall(r"^\[(\w+)\]", (default / "eventtypes.conf").read_text(), re.M))
+    assert set(re.findall(r"^\[eventtype=(\w+)\]", (default / "tags.conf").read_text(), re.M)) == types
+    bin_dir = default.parent / "bin"
+    written = set(re.findall(r'"(apple:\w+:\w+)"', "".join(p.read_text() for p in bin_dir.glob("*.py"))))
+    assert written == set(re.findall(r"^\[(apple:[\w:]+)\]", (default / "props.conf").read_text(), re.M))
+
+
+def test_key_detection_matches_the_log_line():
+    code = (APP.parent / "TA-appstore/package/bin/apple_input.py").read_text()
+    assert 'exc_l="apple_auth_error" Apple rejected the account "%s"' in code
+    assert r'rejected the account \"(?<account>[^\"]+)\"' in (APP / "default/savedsearches.conf").read_text()

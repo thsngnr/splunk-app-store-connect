@@ -429,6 +429,39 @@ def reviews():
     return d
 
 
+CHANGES = "`appstore_index` sourcetype IN (apple:asc:change, apple:ads:change)"
+WHAT = (' | eval What=case(object_category="app", "App", object_category="app_version", "App version", object_category="user", "User",'
+        ' object_category="user_invitation", "Invitation", object_category="certificate", "Certificate",'
+        ' object_category="ad_campaign", "Ad campaign", true(), object_category)')
+NEEDS_ACCESS = 'Needs the data set "Users, invitations and certificates" and a key that may read it.'
+
+
+def changes():
+    d = Dash("appstore_changes", "Changes and Access",
+             "What changed in App Store Connect and Apple Ads, who has access, and the signing certificates.", by_app=False)
+    d.base(CHANGES + " | table _time account object object_category action object_attrs" + WHAT)
+    d.row(130, *((SV, title, "| search object_category IN (%s) | stats count as n" % kinds, NUM) for title, kinds in (
+        ("App and version changes", "app, app_version"), ("Campaign changes", "ad_campaign"),
+        ("Access changes", "user, user_invitation"), ("Certificate changes", "certificate"))))
+    d.row(260, (COL, "Changes per day", "| timechart span=1d limit=7 count by What", STACK))
+    d.row(400, (TABLE, "All changes", '| sort 500 - _time | eval Time=strftime(_time, "%F %H:%M")'
+                ' | table Time What object action object_attrs account'
+                " | rename object as Name action as Action object_attrs as \"Old and new values\" account as Account",
+                table(10, words={"Action": {"created": "#008a17", "deleted": "#c62828"}}), None,
+                "Time is when the add-on saw the change. Apple does not say who made it."))
+    d.row(300, (TABLE, "Users and open invitations", "`appstore_index` sourcetype=apple:asc:user earliest=-50h latest=now"
+                " | dedup user_id sortby - _time | eval What=if(kind=\"user\", \"User\", \"Invitation\"),"
+                ' Apps=if(all_apps_visible="true", "All apps", "Selected apps")'
+                " | table user user_name What roles Apps | sort What user"
+                " | rename user as User user_name as Name roles as Roles", {"count": 5}, 0.5, NEEDS_ACCESS),
+          (TABLE, "Signing certificates", "`appstore_index` sourcetype=apple:asc:certificate earliest=-50h latest=now"
+           " | dedup certificate_id sortby - _time"
+           ' | eval end=strptime(substr(expiration_date, 1, 10), "%F"), Days=floor((end-now())/86400), Expires=substr(expiration_date, 1, 10)'
+           " | sort Days | table certificate_name certificate_type Expires Days"
+           " | rename certificate_name as Name certificate_type as Type Days as \"Days left\"", {"count": 5}, None, NEEDS_ACCESS))
+    return d
+
+
 def data_check():
     d = Dash("appstore_data_check", "Data Check", "What arrives, what is missing and what went wrong.", by_app=False)
     d.row(260, (COL, "Events per report day", "`appstore_index` sourcetype IN (apple:asc:*, apple:ads:*)"
@@ -453,7 +486,7 @@ def data_check():
     return d
 
 
-ALL = (overview, revenue, subscriptions, downloads, ad_performance, reviews, data_check)
+ALL = (overview, revenue, subscriptions, downloads, ad_performance, reviews, changes, data_check)
 
 if __name__ == "__main__":
     os.makedirs(VIEWS, exist_ok=True)

@@ -299,7 +299,11 @@
                                     },
                                     {
                                         "value": "inventory",
-                                        "label": "Apps and version status (apple:asc:app, apple:asc:version)"
+                                        "label": "Apps, version status and changes (apple:asc:app, :version, :change)"
+                                    },
+                                    {
+                                        "value": "access",
+                                        "label": "Users, invitations, certificates and changes (apple:asc:user, :certificate, :change)"
                                     }
                                 ]
                             }
@@ -436,7 +440,7 @@
                                     },
                                     {
                                         "value": "settings",
-                                        "label": "Campaign status and budget (apple:ads:campaign_settings)"
+                                        "label": "Campaign settings and changes (apple:ads:campaign_settings, :change)"
                                     }
                                 ]
                             }
@@ -460,7 +464,7 @@
                             "label": "Interval",
                             "field": "interval",
                             "defaultValue": "3600",
-                            "help": "Seconds. Every run also reads the last 7 days again and writes the rows that Apple corrected.",
+                            "help": "Seconds. Every run also reads the last 30 days again and writes the rows that Apple corrected.",
                             "required": true,
                             "options": {
                                 "range": [
@@ -577,7 +581,7 @@
     "meta": {
         "name": "TA-appstore",
         "restRoot": "TA_appstore",
-        "version": "0.2.2",
+        "version": "0.3.0",
         "displayName": "App Store Connect and Apple Ads Add-on for Splunk",
         "schemaVersion": "0.0.10",
         "supportedThemes": [

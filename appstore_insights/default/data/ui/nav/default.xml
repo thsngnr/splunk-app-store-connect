@@ -5,6 +5,7 @@
   <view name="appstore_downloads" />
   <view name="appstore_ads" />
   <view name="appstore_reviews" />
+  <view name="appstore_changes" />
   <view name="appstore_data_check" />
   <view name="search" />
 </nav>

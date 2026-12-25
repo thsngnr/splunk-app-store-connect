@@ -3,7 +3,7 @@
 import datetime as dt
 import re
 
-from appstore_collectors import INVENTORY_REFRESH, _digest, day_epoch, parse_day
+from appstore_collectors import Snapshots, _digest, day_epoch, parse_day
 
 REPORTS = {
     # dataset: (sourcetype, path of the report)
@@ -14,7 +14,7 @@ REPORTS = {
 }
 SETTINGS_SOURCETYPE = "apple:ads:campaign_settings"
 MAX_BACKFILL = 89  # Apple serves daily numbers for the last 90 days
-RECHECK_DAYS = 7   # Apple corrects recent days, so they are read again
+RECHECK_DAYS = 30  # Apple counts installs up to 30 days after the tap, so these days are read again
 
 
 def snake(name):
@@ -140,8 +140,8 @@ def collect_report(client, dataset, ad_account, campaigns, backfill_days, ckpt, 
 
 def collect_settings(ad_account, campaigns, ckpt, emit, now, logger):
     """Write campaign settings when they change, and at least once a day."""
-    epoch, written = now.timestamp(), 0
-    state = ckpt.data.setdefault("ads_settings", {})
+    snap = Snapshots(ckpt, "ads_settings", now, emit, "apple:ads:change", "Apple Ads", "ads.apple.com")
+    group = "campaigns:{}".format(ad_account["id"])
     for c in campaigns.values():
         event = {
             "campaign_id": c["id"], "campaign_name": c.get("name"), "app_id": c.get("promotedObjectId"),
@@ -153,12 +153,11 @@ def collect_settings(ad_account, campaigns, ckpt, emit, now, logger):
         budget = _money(c.get("dailyBudget"))
         if budget:
             event.update(daily_budget=budget["amount"], currency=budget.get("currency"))
-        digest, key = _digest(event), "{}:{}".format(ad_account["id"], c["id"])
-        last = state.get(key)
-        if last and last[0] == digest and epoch - last[1] < INVENTORY_REFRESH:
-            continue
-        emit(SETTINGS_SOURCETYPE, event, epoch)
-        state[key] = [digest, epoch]
-        written += 1
-    ckpt.save()
-    return written
+        about = {k: event.get(k) for k in ("campaign_id", "campaign_name", "app_id", "ad_account_id",
+                                           "ad_account_name", "currency")}
+        about.update(object=c.get("name"), object_id=c["id"], object_category="ad_campaign")
+        # The system status is left out: it also changes by itself, for example when the budget is used up.
+        snap.put(group, "{}:{}".format(ad_account["id"], c["id"]), SETTINGS_SOURCETYPE, event, about,
+                 ("campaign_name", "status", "daily_budget", "currency", "start_time", "end_time"))
+    snap.complete(group)
+    return snap.save()

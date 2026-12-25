@@ -1,0 +1,385 @@
+<dashboard version="2" theme="light">
+  <label>Changes and Access</label>
+  <description>What changed in App Store Connect and Apple Ads, who has access, and the signing certificates.</description>
+  <definition><![CDATA[
+{
+  "title": "Changes and Access",
+  "description": "What changed in App Store Connect and Apple Ads, who has access, and the signing certificates.",
+  "inputs": {
+    "input_time": {
+      "type": "input.timerange",
+      "title": "Time range",
+      "options": {
+        "token": "global_time",
+        "defaultValue": "-30d@d,now"
+      }
+    }
+  },
+  "dataSources": {
+    "ds_base": {
+      "type": "ds.search",
+      "name": "Shared data",
+      "options": {
+        "query": "`appstore_index` sourcetype IN (apple:asc:change, apple:ads:change) | table _time account object object_category action object_attrs | eval What=case(object_category=\"app\", \"App\", object_category=\"app_version\", \"App version\", object_category=\"user\", \"User\", object_category=\"user_invitation\", \"Invitation\", object_category=\"certificate\", \"Certificate\", object_category=\"ad_campaign\", \"Ad campaign\", true(), object_category)"
+      }
+    },
+    "ds_1": {
+      "type": "ds.chain",
+      "name": "App and version changes",
+      "options": {
+        "extend": "ds_base",
+        "query": "| search object_category IN (app, app_version) | stats count as n"
+      }
+    },
+    "ds_2": {
+      "type": "ds.chain",
+      "name": "Campaign changes",
+      "options": {
+        "extend": "ds_base",
+        "query": "| search object_category IN (ad_campaign) | stats count as n"
+      }
+    },
+    "ds_3": {
+      "type": "ds.chain",
+      "name": "Access changes",
+      "options": {
+        "extend": "ds_base",
+        "query": "| search object_category IN (user, user_invitation) | stats count as n"
+      }
+    },
+    "ds_4": {
+      "type": "ds.chain",
+      "name": "Certificate changes",
+      "options": {
+        "extend": "ds_base",
+        "query": "| search object_category IN (certificate) | stats count as n"
+      }
+    },
+    "ds_5": {
+      "type": "ds.chain",
+      "name": "Changes per day",
+      "options": {
+        "extend": "ds_base",
+        "query": "| timechart span=1d limit=7 count by What"
+      }
+    },
+    "ds_6": {
+      "type": "ds.chain",
+      "name": "All changes",
+      "options": {
+        "extend": "ds_base",
+        "query": "| sort 500 - _time | eval Time=strftime(_time, \"%F %H:%M\") | table Time What object action object_attrs account | rename object as Name action as Action object_attrs as \"Old and new values\" account as Account"
+      }
+    },
+    "ds_7": {
+      "type": "ds.search",
+      "name": "Users and open invitations",
+      "options": {
+        "query": "`appstore_index` sourcetype=apple:asc:user earliest=-50h latest=now | dedup user_id sortby - _time | eval What=if(kind=\"user\", \"User\", \"Invitation\"), Apps=if(all_apps_visible=\"true\", \"All apps\", \"Selected apps\") | table user user_name What roles Apps | sort What user | rename user as User user_name as Name roles as Roles"
+      }
+    },
+    "ds_8": {
+      "type": "ds.search",
+      "name": "Signing certificates",
+      "options": {
+        "query": "`appstore_index` sourcetype=apple:asc:certificate earliest=-50h latest=now | dedup certificate_id sortby - _time | eval end=strptime(substr(expiration_date, 1, 10), \"%F\"), Days=floor((end-now())/86400), Expires=substr(expiration_date, 1, 10) | sort Days | table certificate_name certificate_type Expires Days | rename certificate_name as Name certificate_type as Type Days as \"Days left\""
+      }
+    }
+  },
+  "visualizations": {
+    "viz_1": {
+      "type": "splunk.singlevalue",
+      "title": "App and version changes",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_1"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_2": {
+      "type": "splunk.singlevalue",
+      "title": "Campaign changes",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_2"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_3": {
+      "type": "splunk.singlevalue",
+      "title": "Access changes",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_3"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_4": {
+      "type": "splunk.singlevalue",
+      "title": "Certificate changes",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_4"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_5": {
+      "type": "splunk.column",
+      "title": "Changes per day",
+      "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
+        "legendDisplay": "bottom",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ],
+        "stackMode": "stacked",
+        "seriesColorsByField": {
+          "OTHER": "#8a94a3"
+        }
+      },
+      "dataSources": {
+        "primary": "ds_5"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_6": {
+      "type": "splunk.table",
+      "title": "All changes",
+      "options": {
+        "count": 10,
+        "columnFormat": {
+          "Action": {
+            "rowColors": "> table | seriesByName(\"Action\") | matchValue(words0)"
+          }
+        }
+      },
+      "dataSources": {
+        "primary": "ds_6"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "context": {
+        "words0": [
+          {
+            "match": "created",
+            "value": "#008a17"
+          },
+          {
+            "match": "deleted",
+            "value": "#c62828"
+          }
+        ]
+      },
+      "description": "Time is when the add-on saw the change. Apple does not say who made it."
+    },
+    "viz_7": {
+      "type": "splunk.table",
+      "title": "Users and open invitations",
+      "options": {
+        "count": 5
+      },
+      "dataSources": {
+        "primary": "ds_7"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Needs the data set \"Users, invitations and certificates\" and a key that may read it."
+    },
+    "viz_8": {
+      "type": "splunk.table",
+      "title": "Signing certificates",
+      "options": {
+        "count": 5
+      },
+      "dataSources": {
+        "primary": "ds_8"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Needs the data set \"Users, invitations and certificates\" and a key that may read it."
+    }
+  },
+  "defaults": {
+    "dataSources": {
+      "ds.search": {
+        "options": {
+          "queryParameters": {
+            "earliest": "$global_time.earliest$",
+            "latest": "$global_time.latest$"
+          }
+        }
+      }
+    }
+  },
+  "layout": {
+    "type": "grid",
+    "options": {
+      "width": 1440,
+      "height": 1090
+    },
+    "structure": [
+      {
+        "item": "viz_1",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "w": 360,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_2",
+        "type": "block",
+        "position": {
+          "x": 360,
+          "y": 0,
+          "w": 360,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_3",
+        "type": "block",
+        "position": {
+          "x": 720,
+          "y": 0,
+          "w": 360,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_4",
+        "type": "block",
+        "position": {
+          "x": 1080,
+          "y": 0,
+          "w": 360,
+          "h": 130
+        }
+      },
+      {
+        "item": "viz_5",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 130,
+          "w": 1440,
+          "h": 260
+        }
+      },
+      {
+        "item": "viz_6",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 390,
+          "w": 1440,
+          "h": 400
+        }
+      },
+      {
+        "item": "viz_7",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 790,
+          "w": 720,
+          "h": 300
+        }
+      },
+      {
+        "item": "viz_8",
+        "type": "block",
+        "position": {
+          "x": 720,
+          "y": 790,
+          "w": 720,
+          "h": 300
+        }
+      }
+    ],
+    "globalInputs": [
+      "input_time"
+    ]
+  }
+}
+  ]]></definition>
+</dashboard>

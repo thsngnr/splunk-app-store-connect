@@ -15,6 +15,7 @@ HOST = "appstoreconnect.apple.com"
 LOG_SOURCETYPES = dict(
     {k: v[0] for k, v in collectors.DAILY_REPORTS.items()},
     analytics="apple:asc:analytics", reviews="apple:asc:review", inventory="apple:asc:version",
+    access="apple:asc:user",
 )
 
 
@@ -36,11 +37,14 @@ def run_input(client, account_name, account, item, ckpt, emit, logger, now=None)
             if dataset in collectors.DAILY_REPORTS:
                 n = collectors.collect_daily(client, dataset, account.get("vendor_number"), backfill,
                                              ckpt, emit, now, logger)
+            elif dataset == "access":
+                n = collectors.collect_access(client, ckpt, emit, now, logger)
             else:
                 if apps is None:
                     apps = collectors.list_apps(client, app_ids)
                 if dataset == "inventory":
-                    n = collectors.collect_inventory(client, apps, ckpt, emit, now, logger)
+                    n = collectors.collect_inventory(client, apps, ckpt, emit, now, logger,
+                                                     all_apps=not app_ids)
                 elif dataset == "reviews":
                     n = collectors.collect_reviews(client, apps, ckpt, emit, now, logger)
                 elif dataset == "analytics":

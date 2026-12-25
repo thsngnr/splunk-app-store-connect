@@ -1,3 +1,10 @@
 []
 access = read : [ * ], write : [ admin, sc_admin ]
 export = none
+
+# Enterprise Security only sees detections, and the macro they use, when they are shared with all apps.
+[savedsearches]
+export = system
+
+[macros/appstore_index]
+export = system

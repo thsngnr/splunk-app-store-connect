@@ -21,3 +21,8 @@ distributed Splunk installs collectors and dashboards on different machines.
   lookup. A currency without a rate is listed on the Data Check page instead of being guessed.
 - Charts first, tables for detail: maps, donuts and trend lines come from Dashboard Studio itself, without extra packages.
 - No dashboard yet for analytics reports: they have not been tried with real data.
+
+**Changes:** the collector compares states, because only it knows the last one for sure; a search would need a long time
+range and would miss deleted things. A list that could not be read completely never produces "deleted". Detections are in
+the dashboard app, because they run on the search head. They read the events directly and not the data model, so they
+work before the data model is set up for this index.

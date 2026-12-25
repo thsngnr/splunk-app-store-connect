@@ -129,8 +129,90 @@ def test_inventory_only_on_change_or_daily(ck):
     assert run(0) == 2
     assert run(1) == 0
     v["attributes"]["appVersionState"] = "READY_FOR_DISTRIBUTION"
-    assert run(2) == 1 and out[-1][1]["state"] == "READY_FOR_DISTRIBUTION"
+    assert run(2) == 2 and out[-1][1]["state"] == "READY_FOR_DISTRIBUTION"
+    st, change, _ = out[-2]
+    assert st == "apple:asc:change" and change["object"] == "Demo 1.0 (IOS)"
+    assert (change["action"], change["old_state"], change["new_state"]) == ("modified", "IN_REVIEW", "READY_FOR_DISTRIBUTION")
     assert run(27) == 2
+
+
+def test_new_and_deleted_versions_and_apps(ck):
+    path = "/v1/apps/11/appStoreVersions"
+    v = lambda i: {"id": i, "attributes": {"platform": "IOS", "versionString": i, "appVersionState": "IN_REVIEW"}}
+    out = Sink()
+
+    def run(apps, versions, **kw):
+        out.clear()
+        col.collect_inventory(Fake({path: versions}), apps, ck, out, NOW, LOG, **kw)
+        return [(e["object_category"], e["action"], e["object_id"]) for st, e, _ in out if st == "apple:asc:change"]
+    assert run([APP], [v("1")], all_apps=True) == []  # the first look is not a change
+    other = dict(APP, id="12")
+    assert run([APP, other], [v("2")], all_apps=True) == [
+        ("app_version", "created", "2"), ("app_version", "deleted", "1"), ("app", "created", "12")]
+    assert run([APP], [v("2")]) == []  # limited to some App IDs: 12 is not gone, only not asked for
+    assert run([APP], [v("2")], all_apps=True) == [("app", "deleted", "12")]
+
+
+def test_state_of_older_versions_is_no_change(ck):
+    ck.data["inventory"] = {"app:11": ["old digest", 1.0], "version:v1": ["old digest", 1.0]}
+    v = {"id": "v1", "attributes": {"platform": "IOS", "versionString": "1", "appVersionState": "IN_REVIEW"}}
+    out = Sink()
+    col.collect_inventory(Fake({"/v1/apps/11/appStoreVersions": [v]}), [APP], ck, out, NOW, LOG, all_apps=True)
+    assert [st for st, _, _ in out] == ["apple:asc:app", "apple:asc:version"]
+
+
+def user(i, name, *roles):
+    return {"id": i, "attributes": {"username": name, "firstName": "A", "lastName": None, "roles": list(roles),
+                                    "allAppsVisible": True, "provisioningAllowed": False}}
+
+
+def test_access_reports_who_got_or_lost_access(ck):
+    cert = {"id": "c1", "attributes": {"displayName": "Demo", "certificateType": "DISTRIBUTION",
+                                       "serialNumber": "AB", "expirationDate": "2027-01-01T00:00:00.000+00:00"}}
+    lists, out = {"/v1/users": [user("1", "a@x.y", "ADMIN")]}, Sink()
+
+    def run():
+        out.clear()
+        col.collect_access(Fake(lists), ck, out, NOW, LOG)
+        return [e for st, e, _ in out if st == "apple:asc:change"]
+    assert run() == [] and out[0][0] == "apple:asc:user" and out[0][1]["roles"] == "ADMIN"
+    lists.update({"/v1/users": [user("1", "a@x.y", "SALES", "ADMIN"), user("2", "b@x.y", "ADMIN")],
+                  "/v1/certificates": [cert]})
+    grown, added, certificate = run()
+    assert (grown["user"], grown["change_type"], grown["old_roles"], grown["new_roles"]) == (
+        "a@x.y", "AAA", "ADMIN", "ADMIN, SALES")
+    assert (added["action"], added["user"], added["object_category"]) == ("created", "b@x.y", "user")
+    assert (certificate["action"], certificate["object_category"], certificate["serial_number"]) == (
+        "created", "certificate", "AB")
+    lists["/v1/users"] = [user("1", "a@x.y", "SALES", "ADMIN")]
+    gone, = run()
+    assert (gone["action"], gone["user"], gone["old_roles"]) == ("deleted", "b@x.y", "ADMIN")
+
+
+def test_access_without_the_role_is_left_out_and_deletes_nothing(ck):
+    fake, out = Fake({"/v1/users": [user("1", "a@x.y", "ADMIN")]}), Sink()
+    col.collect_access(fake, ck, out, NOW, LOG)
+    items = fake.items
+
+    def refused(path, params=None):
+        if path == "/v1/users":
+            raise AppleError("x", 403, "FORBIDDEN_ERROR", "no")
+        return items(path, params)
+    fake.items = refused
+    out.clear()
+    assert col.collect_access(fake, ck, out, NOW, LOG) == 0 and out == []
+
+
+def test_failed_run_writes_no_change(ck):
+    class Broken(Fake):
+        def items(self, path, params=None):
+            if path == "/v1/userInvitations":
+                raise AppleError("x", 500)
+            yield from super().items(path, params)
+    out = Sink()
+    with pytest.raises(AppleError):
+        col.collect_access(Broken({"/v1/users": [user("1", "a@x.y", "ADMIN")]}), ck, out, NOW, LOG)
+    assert out == [] and "access" not in ck.data
 
 
 def analytics(fake, ck, out, create=False):

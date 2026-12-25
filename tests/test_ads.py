@@ -123,7 +123,7 @@ def test_rows_are_written_once_and_again_when_corrected(tmp_path):
     ck = Checkpoint(str(tmp_path), "i", "apple_ads")
     fake = Fake([term("a", metrics("2026-12-24", "1.5")), term(None, metrics("2026-12-24", "3"))])
     assert run(fake, ck, out, now=NOW + dt.timedelta(days=1)) == 1
-    assert fake.asked == [("searchterms", "2026-12-19", "2026-12-26", "7")]
+    assert fake.asked == [("searchterms", "2026-11-26", "2026-12-26", "7")]
     assert out[-1][1]["local_spend"] == "1.5" and out[-1][1]["row_id"] == row["row_id"]
 
 
@@ -132,7 +132,7 @@ def test_long_outage_does_not_duplicate_or_leave_a_gap(tmp_path):
     run(Fake([term("a", metrics("2026-12-20", "1"))]), ck, out)
     fake = Fake([term("a", metrics("2026-12-20", "1"), metrics("2027-01-05", "1"))])
     assert run(fake, ck, out, now=NOW + dt.timedelta(days=20)) == 1
-    assert fake.asked[0][1] == "2026-12-19"
+    assert fake.asked[0][1] == "2026-11-26"
 
 
 def test_failed_page_writes_nothing(tmp_path):
@@ -169,7 +169,17 @@ def test_settings_on_change_or_daily(tmp_path):
         return col.collect_settings(AD, campaigns, ck, out, NOW + dt.timedelta(hours=hours), LOG)
     assert [go(0), go(1), go(25)] == [1, 0, 1]
     assert out[0][1]["daily_budget"] == "5"
-    assert go(26, {"7": dict(CAMPAIGNS["7"], status="PAUSED")}) == 1
+    paused = dict(CAMPAIGNS["7"], status="PAUSED", dailyBudget={"amount": "12", "currency": "USD"})
+    assert go(26, {"7": paused, "8": {"id": 8, "name": "New", "status": "ENABLED"}}) == 4
+    changes = [e for st, e, _ in out if st == "apple:ads:change"]
+    assert [(c["action"], c["object"]) for c in changes] == [("modified", "Camp"), ("created", "New")]
+    assert changes[0]["object_attrs"] == "daily_budget: 5 -> 12; status: ENABLED -> PAUSED"
+    assert (changes[0]["old_daily_budget"], changes[0]["new_daily_budget"]) == ("5", "12")
+    # The delivery status changes by itself every day, that is not somebody's change
+    out.clear()
+    assert go(27, {"7": dict(paused, displayStatus="ON_HOLD")}) == 2
+    assert [(st, e.get("action")) for st, e, _ in out] == [
+        ("apple:ads:campaign_settings", None), ("apple:ads:change", "deleted")]
 
 
 def test_only_the_campaign_report_runs_without_a_campaign(tmp_path):

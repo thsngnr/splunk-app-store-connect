@@ -110,6 +110,8 @@ def collect_daily(client, dataset, vendor_number, backfill_days, ckpt, emit, now
             if not no_sales and (yesterday - day).days < LATE_DAYS:
                 logger.info("%s report for %s is not available yet", dataset, day)
                 break
+            if not no_sales:
+                logger.warning("Apple has no %s report for %s, the day is skipped: %s", dataset, day, e)
             text = ""
         for row in read_tsv(io.StringIO(text, newline="")):
             row["report_date"] = day.isoformat()
@@ -134,40 +136,157 @@ def app_fields(app):
     return {"app_id": app["id"], "app_name": a.get("name"), "bundle_id": a.get("bundleId")}
 
 
-def collect_inventory(client, apps, ckpt, emit, now, logger):
-    """Write apps and versions when they change, and at least once a day."""
-    epoch = now.timestamp()
-    old = ckpt.data.get("inventory") or {}
-    new, written = {}, 0
+class Snapshots:
+    """Write the state of things when it changes, and at least once a day, plus one event per change.
 
-    def put(sourcetype, key, event):
-        nonlocal written
-        digest = _digest(event)
-        last = old.get(key)
-        if last and last[0] == digest and epoch - last[1] < INVENTORY_REFRESH:
-            new[key] = last
-            return
-        emit(sourcetype, event, epoch)
-        new[key] = [digest, epoch]
-        written += 1
+    The change events use the field names of Splunk's Change data model. Apple does not say who made a change.
+    Nothing is written before save(), so a failed run cannot write the same change twice.
+    """
 
+    def __init__(self, ckpt, slot, now, emit, change_sourcetype, vendor_product, dest):
+        self.ckpt, self.slot, self.epoch, self.emit = ckpt, slot, now.timestamp(), emit
+        self.change_sourcetype, self.fixed = change_sourcetype, {"vendor_product": vendor_product, "dest": dest}
+        self.state = dict(ckpt.data.get(slot) or {})
+        # Groups that were read completely before. Only there a new thing is a change and not just the first look.
+        self.known = set(ckpt.data.get(slot + "_known") or [])
+        self.seen, self.events = {}, []
+
+    def put(self, group, key, sourcetype, event, about, watch):
+        """about: object, object_id, object_category and more fields for change events; watch: fields that matter."""
+        self.seen.setdefault(group, set()).add(key)
+        digest, watched = _digest(event), {k: event.get(k) for k in watch}
+        last = self.state.get(key)
+        before = last[2] if last and len(last) > 2 else None  # older versions did not keep the fields
+        if before:
+            changed = {k: (before["watched"].get(k), v) for k, v in watched.items() if before["watched"].get(k) != v}
+            if changed:
+                self._change("modified", about, changed)
+        elif not last and group in self.known:
+            self._change("created", about, {k: (None, v) for k, v in watched.items() if v is not None})
+        since = self.epoch
+        if last and last[0] == digest and self.epoch - last[1] < INVENTORY_REFRESH:
+            since = last[1]
+        else:
+            self.events.append((sourcetype, event))
+        self.state[key] = [digest, since, {"group": group, "about": about, "watched": watched}]
+
+    def complete(self, group):
+        """Everything of this group was read: what is missing now was deleted."""
+        for key, last in list(self.state.items()):
+            if len(last) > 2 and last[2]["group"] == group and key not in self.seen.get(group, ()):
+                self._change("deleted", last[2]["about"], {k: (v, None) for k, v in last[2]["watched"].items()
+                                                           if v is not None})
+                del self.state[key]
+        self.known.add(group)
+
+    def _change(self, action, about, changed):
+        event = dict(about, action=action, status="success", **self.fixed)
+        event.setdefault("change_type", "application")
+        event["object_attrs"] = "; ".join(
+            "{}: {} -> {}".format(k, "-" if old is None else old, "-" if new is None else new)
+            for k, (old, new) in sorted(changed.items()))
+        for k, (old, new) in changed.items():
+            event["old_" + k], event["new_" + k] = old, new
+        self.events.append((self.change_sourcetype, event))
+
+    def save(self):
+        for sourcetype, event in self.events:
+            self.emit(sourcetype, event, self.epoch)
+        self.ckpt.data[self.slot] = self.state
+        self.ckpt.data[self.slot + "_known"] = sorted(self.known)
+        self.ckpt.save()
+        return len(self.events)
+
+
+def _connect_snapshots(ckpt, slot, now, emit):
+    return Snapshots(ckpt, slot, now, emit, "apple:asc:change", "Apple App Store Connect", "appstoreconnect.apple.com")
+
+
+def collect_inventory(client, apps, ckpt, emit, now, logger, all_apps=False):
+    """Apps and versions. all_apps: the list was not limited to some App IDs."""
+    snap = _connect_snapshots(ckpt, "inventory", now, emit)
     for app in apps:
-        a = app["attributes"]
-        put("apple:asc:app", "app:" + app["id"],
-            dict(app_fields(app), sku=a.get("sku"), primary_locale=a.get("primaryLocale")))
+        a, base = app["attributes"], app_fields(app)
+        snap.put("apps", "app:" + app["id"], "apple:asc:app",
+                 dict(base, sku=a.get("sku"), primary_locale=a.get("primaryLocale")),
+                 dict(base, object=a.get("name"), object_id=app["id"], object_category="app"),
+                 ("app_name", "bundle_id", "sku", "primary_locale"))
+        group = "versions:" + app["id"]
         fields = "platform,versionString,appVersionState,releaseType,earliestReleaseDate,createdDate"
         for v in client.items("/v1/apps/{}/appStoreVersions".format(app["id"]),
                               {"limit": 200, "fields[appStoreVersions]": fields}):
             va = v["attributes"]
-            put("apple:asc:version", "version:" + v["id"], dict(
-                app_fields(app), version_id=v["id"], version=va.get("versionString"),
+            event = dict(
+                base, version_id=v["id"], version=va.get("versionString"),
                 platform=va.get("platform"), state=va.get("appVersionState"),
                 release_type=va.get("releaseType"), earliest_release_date=va.get("earliestReleaseDate"),
-                created_date=va.get("createdDate")))
-    # Keep apps that were not part of this run (the App IDs filter may have changed).
-    ckpt.data["inventory"] = dict(old, **new)
-    ckpt.save()
-    return written
+                created_date=va.get("createdDate"))
+            snap.put(group, "version:" + v["id"], "apple:asc:version", event,
+                     dict(base, version=event["version"], platform=event["platform"], object_id=v["id"],
+                          object="{} {} ({})".format(a.get("name"), event["version"], event["platform"]),
+                          object_category="app_version"),
+                     ("version", "state", "release_type", "earliest_release_date"))
+        snap.complete(group)
+    if all_apps:
+        snap.complete("apps")
+    return snap.save()
+
+
+def _user_event(item, kind):
+    a = item["attributes"]
+    return {
+        "user": a.get("username") or a.get("email"), "kind": kind, "user_id": item["id"],
+        "user_name": " ".join(filter(None, (a.get("firstName"), a.get("lastName")))) or None,
+        "roles": ", ".join(sorted(a.get("roles") or [])), "all_apps_visible": a.get("allAppsVisible"),
+        "provisioning_allowed": a.get("provisioningAllowed"), "expiration_date": a.get("expirationDate")}
+
+
+def _certificate_event(item, kind):
+    a = item["attributes"]
+    return {
+        "certificate_id": item["id"], "certificate_name": a.get("displayName") or a.get("name"),
+        "certificate_type": a.get("certificateType"), "platform": a.get("platform"),
+        "serial_number": a.get("serialNumber"), "expiration_date": a.get("expirationDate"),
+        "activated": a.get("activated")}
+
+
+ACCESS_LISTS = (
+    # path, kind, sourcetype, event builder, watched fields, parameters
+    ("/v1/users", "user", "apple:asc:user", _user_event,
+     ("roles", "all_apps_visible", "provisioning_allowed"), {}),
+    ("/v1/userInvitations", "user_invitation", "apple:asc:user", _user_event,
+     ("roles", "all_apps_visible", "provisioning_allowed"), {}),
+    ("/v1/certificates", "certificate", "apple:asc:certificate", _certificate_event,
+     ("certificate_type", "expiration_date", "activated"),
+     # Without the certificate itself
+     {"fields[certificates]": "name,displayName,certificateType,platform,serialNumber,expirationDate,activated"}),
+)
+
+
+def collect_access(client, ckpt, emit, now, logger):
+    """Who may use the App Store Connect account, and the signing certificates."""
+    snap = _connect_snapshots(ckpt, "access", now, emit)
+    for path, kind, sourcetype, build, watch, params in ACCESS_LISTS:
+        try:
+            items = list(client.items(path, dict(params, limit=200)))
+        except AppleAuthError:
+            raise
+        except AppleError as e:
+            if e.status != 403:
+                raise
+            logger.warning("The role of this key may not read %s, so it was left out: %s", path, e)
+            continue
+        for item in items:
+            event = build(item, kind)
+            about = {"object_id": item["id"], "object_category": kind,
+                     "object": event.get("user") or event.get("certificate_name")}
+            if sourcetype == "apple:asc:user":
+                about.update(user=event["user"], change_type="AAA")
+            else:
+                about.update(certificate_type=event["certificate_type"], serial_number=event["serial_number"])
+            snap.put(kind, "{}:{}".format(kind, item["id"]), sourcetype, event, about, watch)
+        snap.complete(kind)
+    return snap.save()
 
 
 def collect_reviews(client, apps, ckpt, emit, now, logger):

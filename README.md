@@ -23,6 +23,8 @@ For **Splunk Enterprise 10.2 and later** (Python 3.13). Not affiliated with Appl
 | Analytics reports | `apple:asc:analytics` | noon UTC of the row's date |
 | Customer reviews | `apple:asc:review` | when the review was written |
 | Apps and versions | `apple:asc:app`, `apple:asc:version` | when it was collected |
+| Users, open invitations and signing certificates | `apple:asc:user`, `apple:asc:certificate` | when it was collected |
+| Changes of all of these | `apple:asc:change` | when the add-on saw the change |
 
 ## Set up Apple Ads
 
@@ -43,10 +45,11 @@ For **Splunk Enterprise 10.2 and later** (Python 3.13). Not affiliated with Appl
 |---|---|
 | Campaign, ad group, keyword and search term reports, daily per country | `apple:ads:campaign`, `apple:ads:ad_group`, `apple:ads:keyword`, `apple:ads:search_term` |
 | Campaign status and daily budget | `apple:ads:campaign_settings` |
+| Changes of campaigns | `apple:ads:change` |
 
 The add-on only reads from Apple Ads. Dates are in the ad account's time zone, `_time` is noon UTC of that date.
 
-Apple corrects the numbers of recent days, so every run reads the last 7 days again and writes the rows that changed.
+Apple counts installs up to 30 days after the tap, so every run reads the last 30 days again and writes the rows that changed.
 Keep only the newest version of each row:
 
 ```
@@ -56,8 +59,8 @@ sourcetype="apple:ads:campaign" | sort 0 - collected_at | dedup row_id
 
 ## Dashboards
 
-Install `appstore_insights` on the search head. It has seven pages: Overview, Revenue, Subscriptions, Downloads,
-Ad Performance, Reviews and Versions, and Data Check. Select **Apps and versions** in the App Store Connect input, the app
+Install `appstore_insights` on the search head. It has eight pages: Overview, Revenue, Subscriptions, Downloads,
+Ad Performance, Reviews and Versions, Changes and Access, and Data Check. Select **Apps and versions** in the App Store Connect input, the app
 filter needs it.
 
 - The dashboards look in every index you may search. To make them faster, set the macro `appstore_index`, for example to
@@ -74,6 +77,30 @@ filter needs it.
   simple percentage of the proceeds, without costs or allowances.
 - Amounts in USD are estimates. The rates are in the lookup `appstore_currency_rates` (ECB reference rates and official
   dollar pegs of 2026-12-24). Update the file when you need newer rates or another currency.
+
+## Changes, CIM and Enterprise Security
+
+Apple only shows the current state. The add-on remembers it and writes one event for every difference, with the old and
+the new value (`old_state`, `new_state`, `object_attrs`). The first run only learns the state. Apple does not say who
+made a change, and a change that is undone between two runs is not seen.
+
+- **Data model:** the change events carry the fields and tags of the CIM data model **Change**; users and invitations
+  also belong to its part **Account Management**. If your CIM add-on limits the indexes of this data model, add the index
+  of this add-on to the macro `cim_Change_indexes`. Sales, ads and reviews are business data and fit no CIM data model.
+  Signing certificates are not tagged for the data model Certificates, which is about TLS certificates on the network.
+- **Users, invitations and certificates** are an extra choice in the App Store Connect input and need a key whose role may read
+  them. Without it the add-on writes a warning and collects the rest. The events contain names and email addresses.
+- **Detections:** `appstore_insights` has five detections for Splunk Enterprise Security. All are off.
+
+| Detection | Reads |
+|---|---|
+| Access - App Store Connect User Added Or Changed | `apple:asc:change` |
+| Threat - App Store Signing Certificate Created | `apple:asc:change` |
+| Audit - App Store Version Released | `apple:asc:change` |
+| Audit - Apple Ads Campaign Created Or Budget Doubled | `apple:ads:change` |
+| Audit - Apple Rejected The Collection Key | the add-on's own log in `_internal` |
+
+They read the hour before, by the time of the event. Set the macro `appstore_index` first, so that they read one index only.
 
 ## Field names
 
