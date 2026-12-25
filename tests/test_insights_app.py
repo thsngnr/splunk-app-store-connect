@@ -66,3 +66,8 @@ def test_event_time_comes_from_the_add_on():
     """CURRENT would replace the report date with the time of collection."""
     props = (APP.parent / "TA-appstore/package/default/props.conf").read_text()
     assert props.count("DATETIME_CONFIG = NONE") == len(re.findall(r"^\[", props, re.M))
+
+
+def test_nothing_is_shared_with_other_apps():
+    """Another app may have macros or lookups with the same names."""
+    assert "export = system" not in (APP / "metadata/default.meta").read_text()
