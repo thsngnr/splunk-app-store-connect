@@ -2,7 +2,7 @@
 # Build dist/TA-appstore-<ver>.tar.gz
 # Needs ucc-gen on PATH (pip install splunk-add-on-ucc-framework).
 set -euo pipefail
-VER="${1:-0.1.0}"
+VER="${1:-0.2.0}"
 cd "$(dirname "$0")"
 export COPYFILE_DISABLE=1   # macOS: no AppleDouble (._*) files, Splunkbase rejects them
 rm -rf build && mkdir -p dist

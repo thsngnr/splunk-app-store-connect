@@ -9,8 +9,9 @@ CONF_PREFIX = "ta_appstore"
 SETTINGS = CONF_PREFIX + "_settings"
 
 
-def get_account(session_key, name):
-    conf = CONF_PREFIX + "_account"
+def get_account(session_key, name, kind="account"):
+    """kind is the Configuration tab: "account" (App Store Connect) or "ads_account"."""
+    conf = "{}_{}".format(CONF_PREFIX, kind)
     cfm = conf_manager.ConfManager(
         session_key, ADDON_NAME,
         realm="__REST_CREDENTIAL__#{}#configs/conf-{}".format(ADDON_NAME, conf))

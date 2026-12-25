@@ -13,7 +13,7 @@ import json
 import os
 import re
 
-from appstore_connect_client import AppStoreAuthError, AppStoreError
+from apple_http import AppleAuthError, AppleError
 
 DAILY_REPORTS = {
     # dataset: (sourcetype, reportType, reportSubType, version)
@@ -34,9 +34,9 @@ INVENTORY_REFRESH = 86400
 
 
 class Checkpoint:
-    def __init__(self, directory, name):
+    def __init__(self, directory, name, prefix="appstore_connect"):
         safe = re.sub(r"[^A-Za-z0-9_.-]", "_", name)
-        self.path = os.path.join(directory, "appstore_connect_{}.json".format(safe))
+        self.path = os.path.join(directory, "{}_{}.json".format(prefix, safe))
         self.data = {}
         try:
             with open(self.path, encoding="utf-8") as f:
@@ -92,7 +92,7 @@ def _digest(obj):
 def collect_daily(client, dataset, vendor_number, backfill_days, ckpt, emit, now, logger):
     sourcetype, report_type, sub_type, version = DAILY_REPORTS[dataset]
     if not vendor_number:
-        raise AppStoreError("The account has no vendor number, which {} needs".format(dataset))
+        raise AppleError("The account has no vendor number, which {} needs".format(dataset))
     # Apple's report days follow Pacific time.
     yesterday = (now - dt.timedelta(hours=8)).date() - dt.timedelta(days=1)
     key = "next_day_" + dataset
@@ -103,7 +103,7 @@ def collect_daily(client, dataset, vendor_number, backfill_days, ckpt, emit, now
     while day <= yesterday:
         try:
             text = client.sales_report(vendor_number, report_type, sub_type, version, day.isoformat())
-        except AppStoreError as e:
+        except AppleError as e:
             if e.status != 404:
                 raise
             no_sales = "there were no sales" in e.detail.lower()
@@ -229,9 +229,9 @@ def _ongoing_request(client, app, may_create, logger):
         }})
         logger.info('Requested analytics reports for "%s" (%s). The first ones arrive in 1-2 days.',
                     name, app["id"])
-    except AppStoreAuthError:
+    except AppleAuthError:
         raise
-    except AppStoreError as e:
+    except AppleError as e:
         logger.error('Could not request analytics reports for "%s" (%s), the key needs the Admin role: %s',
                      name, app["id"], e)
     return None

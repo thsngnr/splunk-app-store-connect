@@ -1,11 +1,11 @@
-# App Store Connect Add-on for Splunk
+# App Store Connect and Apple Ads Add-on for Splunk
 
-Connect your App Store Connect account to Splunk and collect sales, subscriptions, analytics reports,
-customer reviews and version status. Work in progress: Apple Ads and a dashboard app are planned.
+Connect your App Store Connect and Apple Ads accounts to Splunk. Collects sales, subscriptions, analytics reports,
+customer reviews, version status and ad campaign reports. A dashboard app is planned.
 
 For **Splunk Enterprise 10.2 and later** (Python 3.13). Not affiliated with Apple.
 
-## Set up
+## Set up App Store Connect
 
 1. In App Store Connect open **Users and Access > Integrations > App Store Connect API > Team Keys** and create a
    key. The add-on needs its Issuer ID, Key ID and `.p8` file.
@@ -22,6 +22,38 @@ For **Splunk Enterprise 10.2 and later** (Python 3.13). Not affiliated with Appl
 | Analytics reports | `apple:asc:analytics` | noon UTC of the row's date |
 | Customer reviews | `apple:asc:review` | when the review was written |
 | Apps and versions | `apple:asc:app`, `apple:asc:version` | when it was collected |
+
+## Set up Apple Ads
+
+1. Create a key pair on your own computer. The private key never goes to Apple:
+
+   ```bash
+   openssl ecparam -genkey -name prime256v1 -noout -out private-key.pem
+   openssl ec -in private-key.pem -pubout -out public-key.pem
+   ```
+2. In Apple Ads an account admin invites a user with an API role that can only read (**Account Settings > User
+   Management**). That user signs in, opens **Account Settings > API** and pastes the content of `public-key.pem`. Apple
+   then shows the Client ID, Team ID and Key ID.
+3. In the add-on open **Configuration > Apple Ads**, enter the three IDs and choose `private-key.pem`. The account is
+   checked with Apple before it is saved.
+4. Open **Inputs** and create an **Apple Ads** input.
+
+| Data | Sourcetype |
+|---|---|
+| Campaign, ad group, keyword and search term reports, daily per country | `apple:ads:campaign`, `apple:ads:ad_group`, `apple:ads:keyword`, `apple:ads:search_term` |
+| Campaign status and daily budget | `apple:ads:campaign_settings` |
+
+The add-on only reads from Apple Ads. Dates are in the ad account's time zone, `_time` is noon UTC of that date.
+
+Apple corrects the numbers of recent days, so every run reads the last 7 days again and writes the rows that changed.
+Keep only the newest version of each row:
+
+```
+sourcetype="apple:ads:campaign" | sort 0 - collected_at | dedup row_id
+| stats sum(local_spend) as spend sum(total_installs) as installs by campaign_name currency
+```
+
+## Field names
 
 Column names of Apple's reports become lower case field names with underscores (`Developer Proceeds` is
 `developer_proceeds`).

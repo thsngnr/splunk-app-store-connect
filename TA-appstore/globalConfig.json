@@ -2,7 +2,7 @@
     "pages": {
         "configuration": {
             "title": "Configuration",
-            "description": "Connect your App Store Connect accounts.",
+            "description": "Connect your App Store Connect and Apple Ads accounts.",
             "tabs": [
                 {
                     "name": "account",
@@ -115,6 +115,113 @@
                     ]
                 },
                 {
+                    "name": "ads_account",
+                    "title": "Apple Ads",
+                    "restHandlerModule": "appstore_account_validation",
+                    "restHandlerClass": "AdsAccountHandler",
+                    "table": {
+                        "actions": [
+                            "edit",
+                            "delete",
+                            "clone"
+                        ],
+                        "header": [
+                            {
+                                "label": "Name",
+                                "field": "name"
+                            },
+                            {
+                                "label": "Client ID",
+                                "field": "client_id"
+                            },
+                            {
+                                "label": "Key ID",
+                                "field": "key_id"
+                            }
+                        ]
+                    },
+                    "entity": [
+                        {
+                            "type": "text",
+                            "label": "Name",
+                            "field": "name",
+                            "help": "A unique name for this Apple Ads account.",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Name must begin with a letter and contain only letters, digits and underscores.",
+                                    "pattern": "^[a-zA-Z]\\w*$"
+                                },
+                                {
+                                    "type": "string",
+                                    "errorMsg": "Length must be between 1 and 100",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "Client ID",
+                            "field": "client_id",
+                            "help": "Shown in Apple Ads under Account Settings > API after the public key is saved there. Starts with SEARCHADS.",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Letters, digits, dot, dash and underscore only",
+                                    "pattern": "^[A-Za-z0-9._-]{8,100}$"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "Team ID",
+                            "field": "team_id",
+                            "help": "Shown next to the Client ID. Starts with SEARCHADS.",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Letters, digits, dot, dash and underscore only",
+                                    "pattern": "^[A-Za-z0-9._-]{8,100}$"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "Key ID",
+                            "field": "key_id",
+                            "help": "Shown next to the Client ID.",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Letters, digits, dot, dash and underscore only",
+                                    "pattern": "^[A-Za-z0-9._-]{8,100}$"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "file",
+                            "label": "Private key (.pem)",
+                            "field": "private_key",
+                            "help": "The private key whose public key is saved in Apple Ads. It is stored encrypted by Splunk.",
+                            "required": true,
+                            "encrypted": true,
+                            "options": {
+                                "maxFileSize": 10,
+                                "fileSupportMessage": "private-key.pem",
+                                "supportedFileTypes": [
+                                    "pem",
+                                    "p8"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
                     "type": "proxyTab"
                 },
                 {
@@ -124,7 +231,7 @@
         },
         "inputs": {
             "title": "Inputs",
-            "description": "Choose what to collect from App Store Connect.",
+            "description": "Choose what to collect from App Store Connect and Apple Ads.",
             "services": [
                 {
                     "name": "appstore_connect",
@@ -266,6 +373,128 @@
                             "required": false
                         }
                     ]
+                },
+                {
+                    "name": "apple_ads",
+                    "title": "Apple Ads",
+                    "inputHelperModule": "apple_ads_helper",
+                    "entity": [
+                        {
+                            "type": "text",
+                            "label": "Name",
+                            "field": "name",
+                            "help": "A unique name for the data input.",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Name must begin with a letter and contain only letters, digits and underscores.",
+                                    "pattern": "^[a-zA-Z]\\w*$"
+                                },
+                                {
+                                    "type": "string",
+                                    "errorMsg": "Length must be between 1 and 100",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                }
+                            ]
+                        },
+                        {
+                            "type": "singleSelect",
+                            "label": "Account",
+                            "field": "account",
+                            "help": "Apple Ads account defined on the Configuration page.",
+                            "required": true,
+                            "options": {
+                                "referenceName": "ads_account"
+                            }
+                        },
+                        {
+                            "type": "multipleSelect",
+                            "label": "Data to collect",
+                            "field": "datasets",
+                            "required": true,
+                            "defaultValue": "campaigns|keywords|search_terms|settings",
+                            "options": {
+                                "delimiter": "|",
+                                "items": [
+                                    {
+                                        "value": "campaigns",
+                                        "label": "Campaign report (apple:ads:campaign)"
+                                    },
+                                    {
+                                        "value": "ad_groups",
+                                        "label": "Ad group report (apple:ads:ad_group)"
+                                    },
+                                    {
+                                        "value": "keywords",
+                                        "label": "Keyword report (apple:ads:keyword)"
+                                    },
+                                    {
+                                        "value": "search_terms",
+                                        "label": "Search term report (apple:ads:search_term)"
+                                    },
+                                    {
+                                        "value": "settings",
+                                        "label": "Campaign status and budget (apple:ads:campaign_settings)"
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "type": "text",
+                            "label": "Ad account IDs",
+                            "field": "ad_account_ids",
+                            "help": "Optional. Comma separated. Leave empty for every ad account the key can read.",
+                            "required": false,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Digits separated by commas",
+                                    "pattern": "^[\\d,\\s]*$"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "interval",
+                            "label": "Interval",
+                            "field": "interval",
+                            "defaultValue": "3600",
+                            "help": "Seconds. Every run also reads the last 7 days again and writes the rows that Apple corrected.",
+                            "required": true,
+                            "options": {
+                                "range": [
+                                    300,
+                                    86400
+                                ]
+                            }
+                        },
+                        {
+                            "type": "index",
+                            "label": "Index",
+                            "field": "index",
+                            "defaultValue": "default",
+                            "required": true
+                        },
+                        {
+                            "type": "text",
+                            "label": "Initial backfill (days)",
+                            "field": "backfill_days",
+                            "defaultValue": "30",
+                            "help": "How far back the daily reports are read on the first run. Apple serves daily numbers for the last 90 days.",
+                            "required": false,
+                            "validators": [
+                                {
+                                    "type": "number",
+                                    "range": [
+                                        1,
+                                        89
+                                    ],
+                                    "errorMsg": "Must be between 1 and 89"
+                                }
+                            ]
+                        }
+                    ]
                 }
             ],
             "table": {
@@ -318,6 +547,10 @@
                         "field": "app_ids"
                     },
                     {
+                        "label": "Ad account IDs",
+                        "field": "ad_account_ids"
+                    },
+                    {
                         "label": "Interval",
                         "field": "interval"
                     },
@@ -344,8 +577,8 @@
     "meta": {
         "name": "TA-appstore",
         "restRoot": "TA_appstore",
-        "version": "0.1.0",
-        "displayName": "App Store Connect Add-on for Splunk",
+        "version": "0.2.0",
+        "displayName": "App Store Connect and Apple Ads Add-on for Splunk",
         "schemaVersion": "0.0.10",
         "supportedThemes": [
             "light",

@@ -6,7 +6,7 @@ import logging
 import pytest
 
 import appstore_collectors as col
-from appstore_connect_client import AppStoreAuthError, AppStoreError
+from apple_http import AppleAuthError, AppleError
 
 NOW = dt.datetime(2026, 12, 25, 20, 0, tzinfo=dt.timezone.utc)
 LOG = logging.getLogger("t")
@@ -14,7 +14,7 @@ APP = {"id": "11", "attributes": {"name": "Demo", "bundleId": "x.demo", "sku": "
 
 
 class Fake:
-    """lists: {path: [items]}; sales: {day: text or AppStoreError}"""
+    """lists: {path: [items]}; sales: {day: text or AppleError}"""
 
     def __init__(self, lists=None, sales=None, files=None, post_error=None):
         self.lists, self.sales, self.files = lists or {}, sales or {}, files or {}
@@ -35,7 +35,7 @@ class Fake:
 
     def sales_report(self, vendor, rtype, sub, version, day):
         self.asked.append(day)
-        v = self.sales.get(day, AppStoreError("x", 404, "NOT_FOUND", "There were no sales for the date specified."))
+        v = self.sales.get(day, AppleError("x", 404, "NOT_FOUND", "There were no sales for the date specified."))
         if isinstance(v, Exception):
             raise v
         return v
@@ -61,7 +61,7 @@ def daily(fake, ck, out, days=5, now=NOW):
     return col.collect_daily(fake, "sales", "123", days, ck, out, now, LOG)
 
 
-NOT_READY = AppStoreError("x", 404, "NOT_FOUND", "Report is not available yet.")
+NOT_READY = AppleError("x", 404, "NOT_FOUND", "Report is not available yet.")
 
 
 def test_daily_reads_backfill_once_and_waits_for_late_report(ck, tmp_path):
@@ -86,8 +86,8 @@ def test_daily_skips_old_missing_report_but_not_other_errors(ck):
     daily(Fake(sales={"2026-12-20": NOT_READY}), ck, out)
     assert ck.data["next_day_sales"] == "2026-12-25"
     ck.data["next_day_sales"] = "2026-12-23"
-    with pytest.raises(AppStoreError):
-        daily(Fake(sales={"2026-12-23": AppStoreError("x", 403)}), ck, out)
+    with pytest.raises(AppleError):
+        daily(Fake(sales={"2026-12-23": AppleError("x", 403)}), ck, out)
     assert ck.data["next_day_sales"] == "2026-12-23"
 
 
@@ -98,7 +98,7 @@ def test_daily_uses_pacific_day(ck):
 
 
 def test_daily_needs_vendor_number(ck):
-    with pytest.raises(AppStoreError, match="vendor number"):
+    with pytest.raises(AppleError, match="vendor number"):
         col.collect_daily(Fake(), "sales", "", 5, ck, Sink(), NOW, LOG)
 
 
@@ -157,9 +157,9 @@ def test_analytics_flow(ck):
         "/v1/analyticsReportInstances/new/segments": [{"id": "s", "attributes": {"url": "u1"}}],
         "/v1/analyticsReportInstances/mid/segments": [{"id": "s", "attributes": {"url": "u2"}}],
     }
-    files = {"u1": "Date\tCounts\n2026-12-22\t5\n", "u2": AppStoreError("broken")}
+    files = {"u1": "Date\tCounts\n2026-12-22\t5\n", "u2": AppleError("broken")}
     out = Sink()
-    with pytest.raises(AppStoreError):
+    with pytest.raises(AppleError):
         analytics(Fake(lists, files=files), ck, out)
     assert out == []
     files["u2"] = "Date\tCounts\n2026-12-18\t7\n"
@@ -178,9 +178,9 @@ def test_analytics_request_only_when_allowed(ck):
     assert fake.posts == []
     analytics(fake, ck, Sink(), create=True)
     assert fake.posts[0]["data"]["relationships"]["app"]["data"]["id"] == "11"
-    analytics(Fake(post_error=AppStoreError("no", 403)), ck, Sink(), create=True)  # logged, not raised
-    with pytest.raises(AppStoreAuthError):
-        analytics(Fake(post_error=AppStoreAuthError("no", 401)), ck, Sink(), create=True)
+    analytics(Fake(post_error=AppleError("no", 403)), ck, Sink(), create=True)  # logged, not raised
+    with pytest.raises(AppleAuthError):
+        analytics(Fake(post_error=AppleAuthError("no", 401)), ck, Sink(), create=True)
 
 
 def test_damaged_checkpoint_is_not_ignored(ck, tmp_path):
