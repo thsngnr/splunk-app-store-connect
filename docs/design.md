@@ -19,4 +19,5 @@ distributed Splunk installs collectors and dashboards on different machines.
 - `_time` of a report row is noon UTC of the report date (`DATETIME_CONFIG = NONE` keeps the time set by the input).
 - Dashboards: proceeds and ad spend come in many currencies, so totals are estimates in US dollars from an editable
   lookup. A currency without a rate is listed on the Data Check page instead of being guessed.
-- No dashboards yet for subscriptions and analytics reports: they have not been tried with real data.
+- Charts first, tables for detail: maps, donuts and trend lines come from Dashboard Studio itself, without extra packages.
+- No dashboard yet for analytics reports: they have not been tried with real data.

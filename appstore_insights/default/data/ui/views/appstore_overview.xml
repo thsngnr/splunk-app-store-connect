@@ -65,7 +65,7 @@
       "name": "First downloads",
       "options": {
         "extend": "ds_base",
-        "query": "| search kind=\"First download\" | stats sum(units) as n count as rows | eval n=coalesce(n, 0) | fields n"
+        "query": "| search kind=\"First download\" | timechart span=1d sum(units) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
       }
     },
     "ds_2": {
@@ -73,7 +73,7 @@
       "name": "Proceeds (USD)",
       "options": {
         "extend": "ds_base",
-        "query": "| stats sum(proceeds_usd) as n count as rows | eval n=coalesce(n, 0) | fields n"
+        "query": "| timechart span=1d sum(proceeds_usd) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
       }
     },
     "ds_3": {
@@ -81,7 +81,7 @@
       "name": "Purchases",
       "options": {
         "extend": "ds_base",
-        "query": "| search kind=\"Purchase\" | stats sum(units) as n count as rows | eval n=coalesce(n, 0) | fields n"
+        "query": "| search kind=\"Purchase\" | timechart span=1d sum(units) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
       }
     },
     "ds_4": {
@@ -89,7 +89,7 @@
       "name": "Ad spend (USD)",
       "options": {
         "extend": "ds_base",
-        "query": "| stats sum(spend_usd) as n count as rows | eval n=coalesce(n, 0) | fields n"
+        "query": "| timechart span=1d sum(spend_usd) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
       }
     },
     "ds_5": {
@@ -97,7 +97,7 @@
       "name": "Installs from ads",
       "options": {
         "extend": "ds_base",
-        "query": "| stats sum(total_installs) as n count as rows | eval n=coalesce(n, 0) | fields n"
+        "query": "| timechart span=1d sum(total_installs) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
       }
     },
     "ds_6": {
@@ -125,25 +125,41 @@
     },
     "ds_9": {
       "type": "ds.chain",
-      "name": "Apps",
+      "name": "First downloads around the world",
       "options": {
         "extend": "ds_base",
-        "query": "| eval first=if(kind=\"First download\", units, 0), again=if(kind=\"Redownload\", units, 0), updates=if(kind=\"Update\", units, 0), purchases=if(kind=\"Purchase\", units, 0) | stats sum(first) as first sum(again) as again sum(updates) as updates sum(purchases) as purchases sum(proceeds_usd) as proceeds sum(spend_usd) as spend by app | fillnull first again updates purchases proceeds spend | eval difference=round(proceeds-spend, 2), proceeds=round(proceeds, 2), spend=round(spend, 2) | sort - first | rename app as App first as \"First downloads\" again as Redownloads updates as Updates purchases as Purchases proceeds as \"Proceeds (USD)\" spend as \"Ad spend (USD)\" difference as \"Proceeds minus ads (USD)\""
+        "query": "| search kind=\"First download\" | stats sum(units) as value by country_code | lookup appstore_countries iso2 AS country_code OUTPUT country AS Country | eval Country=coalesce(Country, country_code) | stats sum(value) as value by Country | where value>0 | eval value=round(value, 2) | sort - value | rename value as \"First downloads\""
       }
     },
     "ds_10": {
       "type": "ds.chain",
-      "name": "Countries by first downloads",
+      "name": "First downloads by app",
       "options": {
         "extend": "ds_base",
-        "query": "| search kind=\"First download\" | stats sum(units) as \"First downloads\" by country_code | sort 10 - \"First downloads\""
+        "query": "| search kind=\"First download\" | stats sum(units) as n by app | sort - n"
       }
     },
     "ds_11": {
+      "type": "ds.chain",
+      "name": "Proceeds by app (USD)",
+      "options": {
+        "extend": "ds_base",
+        "query": "| stats sum(proceeds_usd) as n by app | where n>0 | eval n=round(n, 2) | sort - n"
+      }
+    },
+    "ds_12": {
+      "type": "ds.chain",
+      "name": "Apps",
+      "options": {
+        "extend": "ds_base",
+        "query": "| eval first=if(kind=\"First download\", units, 0), again=if(kind=\"Redownload\", units, 0), updates=if(kind=\"Update\", units, 0), purchases=if(kind=\"Purchase\", units, 0) | stats sparkline(sum(first), 1d) as trend sum(first) as first sum(again) as again sum(updates) as updates sum(purchases) as purchases sum(proceeds_usd) as proceeds sum(spend_usd) as spend by app | fillnull first again updates purchases proceeds spend | eval difference=round(proceeds-spend, 2), proceeds=round(proceeds, 2), spend=round(spend, 2) | sort - first | table app trend first again updates purchases proceeds spend difference | rename app as App trend as \"Downloads per day\" first as \"First downloads\" again as Redownloads updates as Updates purchases as Purchases proceeds as \"Proceeds (USD)\" spend as \"Ad spend (USD)\" difference as \"Proceeds minus ads (USD)\""
+      }
+    },
+    "ds_13": {
       "type": "ds.search",
       "name": "Latest reviews",
       "options": {
-        "query": "`appstore_reviews` | search app=\"$app$\" | sort 20 - _time | eval Date=strftime(_time, \"%F\") | table Date app rating territory title body response | rename app as App rating as Rating territory as Country title as Title body as Review response as Answer"
+        "query": "`appstore_reviews` | search app=\"$app$\" | sort 20 - _time | eval Date=strftime(_time, \"%F\"), Rating=substr(\"\u2605\u2605\u2605\u2605\u2605\", 1, rating) | table Date app Rating territory title body response | rename app as App territory as Country title as Title body as Review response as Answer"
       }
     }
   },
@@ -152,7 +168,13 @@
       "type": "splunk.singlevalue",
       "title": "First downloads",
       "options": {
-        "numberPrecision": 0
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#257de0"
       },
       "dataSources": {
         "primary": "ds_1"
@@ -173,7 +195,13 @@
       "options": {
         "numberPrecision": 2,
         "unit": "$",
-        "unitPosition": "before"
+        "unitPosition": "before",
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#6a4ce2"
       },
       "dataSources": {
         "primary": "ds_2"
@@ -193,7 +221,13 @@
       "type": "splunk.singlevalue",
       "title": "Purchases",
       "options": {
-        "numberPrecision": 0
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#6a4ce2"
       },
       "dataSources": {
         "primary": "ds_3"
@@ -214,7 +248,13 @@
       "options": {
         "numberPrecision": 2,
         "unit": "$",
-        "unitPosition": "before"
+        "unitPosition": "before",
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#f47230"
       },
       "dataSources": {
         "primary": "ds_4"
@@ -234,7 +274,13 @@
       "type": "splunk.singlevalue",
       "title": "Installs from ads",
       "options": {
-        "numberPrecision": 0
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#f47230"
       },
       "dataSources": {
         "primary": "ds_5"
@@ -325,46 +371,58 @@
       "description": "Estimate from stored exchange rates"
     },
     "viz_9": {
-      "type": "splunk.table",
-      "title": "Apps",
+      "type": "splunk.map",
+      "title": "First downloads around the world",
       "options": {
-        "count": 10
+        "layers": [
+          {
+            "type": "choropleth",
+            "source": "geo://default/world",
+            "areaIds": "> primary | seriesByName(\"Country\")",
+            "areaValues": "> primary | seriesByName(\"First downloads\")",
+            "dataColors": "> areaValues | gradient(mapColors)",
+            "choroplethOpacity": 1,
+            "choroplethEmptyAreaColor": "#e4e8ee",
+            "choroplethStrokeColor": "#ffffff"
+          }
+        ],
+        "center": [
+          30,
+          10
+        ],
+        "zoom": 0.7,
+        "showBaseLayer": false,
+        "showZoomControls": false,
+        "showScale": false
       },
       "dataSources": {
         "primary": "ds_9"
       },
       "eventHandlers": [
         {
-          "type": "drilldown.linkToDashboard",
+          "type": "drilldown.linkToSearch",
           "options": {
-            "app": "appstore_insights",
-            "dashboard": "appstore_downloads",
-            "newTab": false,
-            "tokens": [
-              {
-                "token": "global_time.earliest",
-                "value": "$global_time.earliest$"
-              },
-              {
-                "token": "global_time.latest",
-                "value": "$global_time.latest$"
-              },
-              {
-                "token": "app",
-                "value": "row.App.value"
-              }
-            ]
+            "type": "auto",
+            "newTab": true
           }
         }
-      ]
+      ],
+      "context": {
+        "mapColors": {
+          "colors": [
+            "#cfe2fb",
+            "#5b9ff0",
+            "#0b3f86"
+          ]
+        }
+      }
     },
     "viz_10": {
-      "type": "splunk.bar",
-      "title": "Countries by first downloads",
+      "type": "splunk.pie",
+      "title": "First downloads by app",
       "options": {
-        "xAxisTitleVisibility": "hide",
-        "yAxisTitleVisibility": "hide",
-        "legendDisplay": "off",
+        "showDonutHole": true,
+        "labelDisplay": "valuesAndPercentage",
         "seriesColors": [
           "#257de0",
           "#f47230",
@@ -390,10 +448,21 @@
       ]
     },
     "viz_11": {
-      "type": "splunk.table",
-      "title": "Latest reviews",
+      "type": "splunk.pie",
+      "title": "Proceeds by app (USD)",
       "options": {
-        "count": 5
+        "showDonutHole": true,
+        "labelDisplay": "valuesAndPercentage",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ]
       },
       "dataSources": {
         "primary": "ds_11"
@@ -406,7 +475,135 @@
             "newTab": true
           }
         }
-      ]
+      ],
+      "description": "Estimate from stored exchange rates"
+    },
+    "viz_12": {
+      "type": "splunk.table",
+      "title": "Apps",
+      "options": {
+        "count": 10,
+        "columnFormat": {
+          "First downloads": {
+            "rowBackgroundColors": "> table | seriesByName(\"First downloads\") | gradient(shade0)"
+          },
+          "Proceeds (USD)": {
+            "rowBackgroundColors": "> table | seriesByName(\"Proceeds (USD)\") | gradient(shade1)"
+          },
+          "Ad spend (USD)": {
+            "rowBackgroundColors": "> table | seriesByName(\"Ad spend (USD)\") | gradient(shade2)"
+          },
+          "Downloads per day": {
+            "sparklineTypes": "> table | seriesByName(\"Downloads per day\") | pick(trendType)",
+            "sparklineColors": "> table | seriesByName(\"Downloads per day\") | pick(trendColor)",
+            "sparklineAreaColors": "> table | seriesByName(\"Downloads per day\") | pick(trendArea)"
+          }
+        }
+      },
+      "dataSources": {
+        "primary": "ds_12"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToDashboard",
+          "options": {
+            "app": "appstore_insights",
+            "dashboard": "appstore_downloads",
+            "newTab": false,
+            "tokens": [
+              {
+                "token": "global_time.earliest",
+                "value": "$global_time.earliest$"
+              },
+              {
+                "token": "global_time.latest",
+                "value": "$global_time.latest$"
+              },
+              {
+                "token": "app",
+                "value": "row.App.value"
+              }
+            ]
+          }
+        }
+      ],
+      "context": {
+        "shade0": {
+          "colors": [
+            "#ffffff",
+            "#a9cdf7"
+          ]
+        },
+        "shade1": {
+          "colors": [
+            "#ffffff",
+            "#9fe3d0"
+          ]
+        },
+        "shade2": {
+          "colors": [
+            "#ffffff",
+            "#fbc9ae"
+          ]
+        },
+        "trendType": [
+          "area"
+        ],
+        "trendColor": [
+          "#257de0"
+        ],
+        "trendArea": [
+          "#a9cdf7"
+        ]
+      }
+    },
+    "viz_13": {
+      "type": "splunk.table",
+      "title": "Latest reviews",
+      "options": {
+        "count": 5,
+        "columnFormat": {
+          "Rating": {
+            "rowColors": "> table | seriesByName(\"Rating\") | matchValue(words0)"
+          }
+        }
+      },
+      "dataSources": {
+        "primary": "ds_13"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "context": {
+        "words0": [
+          {
+            "match": "\u2605",
+            "value": "#c62828"
+          },
+          {
+            "match": "\u2605\u2605",
+            "value": "#c62828"
+          },
+          {
+            "match": "\u2605\u2605\u2605",
+            "value": "#a86a00"
+          },
+          {
+            "match": "\u2605\u2605\u2605\u2605",
+            "value": "#008a17"
+          },
+          {
+            "match": "\u2605\u2605\u2605\u2605\u2605",
+            "value": "#008a17"
+          }
+        ]
+      }
     }
   },
   "defaults": {
@@ -425,7 +622,7 @@
     "type": "grid",
     "options": {
       "width": 1440,
-      "height": 1030
+      "height": 1470
     },
     "structure": [
       {
@@ -435,7 +632,7 @@
           "x": 0,
           "y": 0,
           "w": 240,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -445,7 +642,7 @@
           "x": 240,
           "y": 0,
           "w": 240,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -455,7 +652,7 @@
           "x": 480,
           "y": 0,
           "w": 240,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -465,7 +662,7 @@
           "x": 720,
           "y": 0,
           "w": 240,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -475,7 +672,7 @@
           "x": 960,
           "y": 0,
           "w": 240,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -485,7 +682,7 @@
           "x": 1200,
           "y": 0,
           "w": 240,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -493,7 +690,7 @@
         "type": "block",
         "position": {
           "x": 0,
-          "y": 130,
+          "y": 170,
           "w": 720,
           "h": 300
         }
@@ -503,7 +700,7 @@
         "type": "block",
         "position": {
           "x": 720,
-          "y": 130,
+          "y": 170,
           "w": 720,
           "h": 300
         }
@@ -513,29 +710,49 @@
         "type": "block",
         "position": {
           "x": 0,
-          "y": 430,
-          "w": 979,
-          "h": 340
+          "y": 470,
+          "w": 720,
+          "h": 380
         }
       },
       {
         "item": "viz_10",
         "type": "block",
         "position": {
-          "x": 979,
-          "y": 430,
-          "w": 461,
-          "h": 340
+          "x": 720,
+          "y": 470,
+          "w": 360,
+          "h": 380
         }
       },
       {
         "item": "viz_11",
         "type": "block",
         "position": {
+          "x": 1080,
+          "y": 470,
+          "w": 360,
+          "h": 380
+        }
+      },
+      {
+        "item": "viz_12",
+        "type": "block",
+        "position": {
           "x": 0,
-          "y": 770,
+          "y": 850,
           "w": 1440,
-          "h": 260
+          "h": 380
+        }
+      },
+      {
+        "item": "viz_13",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 1230,
+          "w": 1440,
+          "h": 240
         }
       }
     ],

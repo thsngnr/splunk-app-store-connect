@@ -94,10 +94,10 @@
     },
     "ds_5": {
       "type": "ds.chain",
-      "name": "Reviews per day",
+      "name": "Reviews per day by app",
       "options": {
         "extend": "ds_base",
-        "query": "| timechart span=1d count as Reviews"
+        "query": "| timechart span=1d limit=7 count by app"
       }
     },
     "ds_6": {
@@ -105,7 +105,7 @@
       "name": "Ratings",
       "options": {
         "extend": "ds_base",
-        "query": "| chart count as Reviews over rating | sort - rating"
+        "query": "| append [| makeresults count=5 | streamstats count as rating | eval empty=1] | stats sum(eval(if(isnull(empty), 1, 0))) as Reviews by rating | sort - rating | eval rating=substr(\"\u2605\u2605\u2605\u2605\u2605\", 1, rating)"
       }
     },
     "ds_7": {
@@ -113,14 +113,14 @@
       "name": "All reviews",
       "options": {
         "extend": "ds_base",
-        "query": "| sort 200 - _time | eval Date=strftime(_time, \"%F\") | table Date app rating territory reviewer title body response | rename app as App rating as Rating territory as Country reviewer as Reviewer title as Title body as Review response as Answer"
+        "query": "| sort 200 - _time | eval Date=strftime(_time, \"%F\"), Rating=substr(\"\u2605\u2605\u2605\u2605\u2605\", 1, rating) | table Date app Rating territory reviewer title body response | rename app as App territory as Country reviewer as Reviewer title as Title body as Review response as Answer"
       }
     },
     "ds_8": {
       "type": "ds.search",
       "name": "Latest versions",
       "options": {
-        "query": "`appstore_index` sourcetype=apple:asc:version earliest=-8d@d latest=now | dedup version_id sortby - _time | rename app_name as app | search app=\"$app$\" | sort 0 - created_date | dedup 2 app platform | eval created_date=substr(created_date, 1, 10) | table app platform version state release_type created_date | sort app platform - created_date | rename app as App platform as Platform version as Version state as Status release_type as Release created_date as Created"
+        "query": "`appstore_index` sourcetype=apple:asc:version earliest=-8d@d latest=now | dedup version_id sortby - _time | rename app_name as app | search app=\"$app$\" | sort 0 - created_date | dedup 2 app platform | eval created_date=substr(created_date, 1, 10), platform=case(platform=\"IOS\", \"iOS\", platform=\"TV_OS\", \"tvOS\", platform=\"MAC_OS\", \"macOS\", platform=\"VISION_OS\", \"visionOS\", true(), platform), state=replace(state, \"_\", \" \"), state=upper(substr(state, 1, 1)).lower(substr(state, 2)), release_type=case(release_type=\"AFTER_APPROVAL\", \"Automatic\", release_type=\"MANUAL\", \"By hand\", release_type=\"SCHEDULED\", \"Scheduled\", true(), release_type) | table app platform version state release_type created_date | sort app platform - created_date | rename app as App platform as Platform version as Version state as Status release_type as Release created_date as Created"
       }
     }
   },
@@ -204,11 +204,11 @@
     },
     "viz_5": {
       "type": "splunk.column",
-      "title": "Reviews per day",
+      "title": "Reviews per day by app",
       "options": {
         "xAxisTitleVisibility": "hide",
         "yAxisTitleVisibility": "hide",
-        "legendDisplay": "off",
+        "legendDisplay": "bottom",
         "seriesColors": [
           "#257de0",
           "#f47230",
@@ -218,7 +218,11 @@
           "#008a17",
           "#6a4ce2",
           "#ec4647"
-        ]
+        ],
+        "stackMode": "stacked",
+        "seriesColorsByField": {
+          "OTHER": "#8a94a3"
+        }
       },
       "dataSources": {
         "primary": "ds_5"
@@ -241,15 +245,9 @@
         "yAxisTitleVisibility": "hide",
         "legendDisplay": "off",
         "seriesColors": [
-          "#257de0",
-          "#f47230",
-          "#00b894",
-          "#f2a600",
-          "#ee7fac",
-          "#008a17",
-          "#6a4ce2",
-          "#ec4647"
-        ]
+          "#f2a600"
+        ],
+        "dataValuesDisplay": "all"
       },
       "dataSources": {
         "primary": "ds_6"
@@ -268,7 +266,12 @@
       "type": "splunk.table",
       "title": "All reviews",
       "options": {
-        "count": 10
+        "count": 10,
+        "columnFormat": {
+          "Rating": {
+            "rowColors": "> table | seriesByName(\"Rating\") | matchValue(words0)"
+          }
+        }
       },
       "dataSources": {
         "primary": "ds_7"
@@ -281,13 +284,45 @@
             "newTab": true
           }
         }
-      ]
+      ],
+      "context": {
+        "words0": [
+          {
+            "match": "\u2605",
+            "value": "#c62828"
+          },
+          {
+            "match": "\u2605\u2605",
+            "value": "#c62828"
+          },
+          {
+            "match": "\u2605\u2605\u2605",
+            "value": "#a86a00"
+          },
+          {
+            "match": "\u2605\u2605\u2605\u2605",
+            "value": "#008a17"
+          },
+          {
+            "match": "\u2605\u2605\u2605\u2605\u2605",
+            "value": "#008a17"
+          }
+        ]
+      }
     },
     "viz_8": {
       "type": "splunk.table",
       "title": "Latest versions",
       "options": {
-        "count": 15
+        "count": 15,
+        "columnFormat": {
+          "Version": {
+            "align": "> table | seriesByName(\"Version\") | pick(leftAlign)"
+          },
+          "Status": {
+            "rowColors": "> table | seriesByName(\"Status\") | matchValue(words0)"
+          }
+        }
       },
       "dataSources": {
         "primary": "ds_8"
@@ -300,7 +335,54 @@
             "newTab": true
           }
         }
-      ]
+      ],
+      "context": {
+        "leftAlign": [
+          "left"
+        ],
+        "words0": [
+          {
+            "match": "Ready for distribution",
+            "value": "#008a17"
+          },
+          {
+            "match": "Ready for sale",
+            "value": "#008a17"
+          },
+          {
+            "match": "Waiting for review",
+            "value": "#a86a00"
+          },
+          {
+            "match": "In review",
+            "value": "#a86a00"
+          },
+          {
+            "match": "Pending developer release",
+            "value": "#a86a00"
+          },
+          {
+            "match": "Prepare for submission",
+            "value": "#5c6773"
+          },
+          {
+            "match": "Rejected",
+            "value": "#c62828"
+          },
+          {
+            "match": "Metadata rejected",
+            "value": "#c62828"
+          },
+          {
+            "match": "Developer rejected",
+            "value": "#c62828"
+          },
+          {
+            "match": "Invalid binary",
+            "value": "#c62828"
+          }
+        ]
+      }
     }
   },
   "defaults": {
@@ -319,7 +401,7 @@
     "type": "grid",
     "options": {
       "width": 1440,
-      "height": 1070
+      "height": 1170
     },
     "structure": [
       {
@@ -389,7 +471,7 @@
           "x": 0,
           "y": 390,
           "w": 1440,
-          "h": 340
+          "h": 300
         }
       },
       {
@@ -397,9 +479,9 @@
         "type": "block",
         "position": {
           "x": 0,
-          "y": 730,
+          "y": 690,
           "w": 1440,
-          "h": 340
+          "h": 480
         }
       }
     ],

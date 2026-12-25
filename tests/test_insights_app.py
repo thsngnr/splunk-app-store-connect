@@ -73,3 +73,22 @@ def test_event_time_comes_from_the_add_on():
 def test_nothing_is_shared_with_other_apps():
     """Another app may have macros or lookups with the same names."""
     assert "export = system" not in (APP / "metadata/default.meta").read_text()
+
+
+def test_countries_and_lookups_exist():
+    transforms = (APP / "default/transforms.conf").read_text()
+    for name in set(re.findall(r"\blookup (\w+)", MACROS + "".join(p.read_text() for p in VIEWS.glob("*.xml")))):
+        assert "[%s]" % name in transforms and (APP / "lookups" / (name + ".csv")).exists(), name
+    with open(APP / "lookups/appstore_countries.csv") as f:
+        rows = list(csv.DictReader(f))
+    codes = {r["iso2"]: r["country"] for r in rows}
+    assert len(codes) == len(rows) > 200 and codes["TR"] == "Turkey" and codes["US"] == "United States"
+
+
+def test_subscription_days_are_never_added_up():
+    """Every report day holds all active subscriptions."""
+    d = bd.subscriptions()
+    for v in d.viz.values():
+        q = d.ds[v["dataSources"]["primary"]]["options"]["query"]
+        if q.startswith("|"):
+            assert "report_date=last_day" in q or "timechart span=1d" in q, v["title"]

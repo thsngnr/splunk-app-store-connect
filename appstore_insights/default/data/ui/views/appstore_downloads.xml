@@ -65,7 +65,7 @@
       "name": "First downloads",
       "options": {
         "extend": "ds_base",
-        "query": "| search kind=\"First download\" | stats sum(units) as n count as rows | eval n=coalesce(n, 0) | fields n"
+        "query": "| search kind=\"First download\" | timechart span=1d sum(units) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
       }
     },
     "ds_2": {
@@ -73,7 +73,7 @@
       "name": "Redownloads",
       "options": {
         "extend": "ds_base",
-        "query": "| search kind=\"Redownload\" | stats sum(units) as n count as rows | eval n=coalesce(n, 0) | fields n"
+        "query": "| search kind=\"Redownload\" | timechart span=1d sum(units) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
       }
     },
     "ds_3": {
@@ -81,7 +81,7 @@
       "name": "Updates",
       "options": {
         "extend": "ds_base",
-        "query": "| search kind=\"Update\" | stats sum(units) as n count as rows | eval n=coalesce(n, 0) | fields n"
+        "query": "| search kind=\"Update\" | timechart span=1d sum(units) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
       }
     },
     "ds_4": {
@@ -94,26 +94,42 @@
     },
     "ds_5": {
       "type": "ds.chain",
-      "name": "Countries",
+      "name": "First downloads around the world",
       "options": {
         "extend": "ds_base",
-        "query": "| search kind=\"First download\" | stats sum(units) as \"First downloads\" by country_code | sort 15 - \"First downloads\""
+        "query": "| search kind=\"First download\" | stats sum(units) as value by country_code | lookup appstore_countries iso2 AS country_code OUTPUT country AS Country | eval Country=coalesce(Country, country_code) | stats sum(value) as value by Country | where value>0 | eval value=round(value, 2) | sort - value | rename value as \"First downloads\""
       }
     },
     "ds_6": {
       "type": "ds.chain",
-      "name": "Devices",
+      "name": "Top countries",
       "options": {
         "extend": "ds_base",
-        "query": "| search kind=\"First download\" | stats sum(units) as \"First downloads\" by device | sort - \"First downloads\""
+        "query": "| search kind=\"First download\" | stats sum(units) as value by country_code | lookup appstore_countries iso2 AS country_code OUTPUT country AS Country | eval Country=coalesce(Country, country_code) | stats sum(value) as value by Country | where value>0 | eval value=round(value, 2) | sort - value | rename value as \"First downloads\" | head 12"
       }
     },
     "ds_7": {
       "type": "ds.chain",
+      "name": "Devices",
+      "options": {
+        "extend": "ds_base",
+        "query": "| search kind=\"First download\" | stats sum(units) as n by device | sort - n"
+      }
+    },
+    "ds_8": {
+      "type": "ds.chain",
+      "name": "Versions people install and update to",
+      "options": {
+        "extend": "ds_base",
+        "query": "| eval release=app.\" \".version | timechart span=1d limit=7 sum(units) by release | fillnull"
+      }
+    },
+    "ds_9": {
+      "type": "ds.chain",
       "name": "App versions",
       "options": {
         "extend": "ds_base",
-        "query": "| eval first=if(kind=\"First download\", units, 0), again=if(kind=\"Redownload\", units, 0), updates=if(kind=\"Update\", units, 0), purchases=if(kind=\"Purchase\", units, 0) | stats sum(first) as first sum(again) as again sum(updates) as updates max(report_date) as last by app version | sort 0 app - last - version | rename app as App version as Version first as \"First downloads\" again as Redownloads updates as Updates last as \"Last day\""
+        "query": "| eval first=if(kind=\"First download\", units, 0), again=if(kind=\"Redownload\", units, 0), updates=if(kind=\"Update\", units, 0), purchases=if(kind=\"Purchase\", units, 0) | stats sparkline(sum(units), 1d) as trend sum(first) as first sum(again) as again sum(updates) as updates max(report_date) as last by app version | sort 0 app - last - version | table app version trend first again updates last | rename app as App version as Version trend as \"Units per day\" first as \"First downloads\" again as Redownloads updates as Updates last as \"Last day\""
       }
     }
   },
@@ -122,7 +138,13 @@
       "type": "splunk.singlevalue",
       "title": "First downloads",
       "options": {
-        "numberPrecision": 0
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#257de0"
       },
       "dataSources": {
         "primary": "ds_1"
@@ -141,7 +163,13 @@
       "type": "splunk.singlevalue",
       "title": "Redownloads",
       "options": {
-        "numberPrecision": 0
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#00b894"
       },
       "dataSources": {
         "primary": "ds_2"
@@ -160,7 +188,13 @@
       "type": "splunk.singlevalue",
       "title": "Updates",
       "options": {
-        "numberPrecision": 0
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#f2a600"
       },
       "dataSources": {
         "primary": "ds_3"
@@ -192,7 +226,10 @@
           "#6a4ce2",
           "#ec4647"
         ],
-        "stackMode": "stacked"
+        "stackMode": "stacked",
+        "seriesColorsByField": {
+          "OTHER": "#8a94a3"
+        }
       },
       "dataSources": {
         "primary": "ds_4"
@@ -208,22 +245,29 @@
       ]
     },
     "viz_5": {
-      "type": "splunk.bar",
-      "title": "Countries",
+      "type": "splunk.map",
+      "title": "First downloads around the world",
       "options": {
-        "xAxisTitleVisibility": "hide",
-        "yAxisTitleVisibility": "hide",
-        "legendDisplay": "off",
-        "seriesColors": [
-          "#257de0",
-          "#f47230",
-          "#00b894",
-          "#f2a600",
-          "#ee7fac",
-          "#008a17",
-          "#6a4ce2",
-          "#ec4647"
-        ]
+        "layers": [
+          {
+            "type": "choropleth",
+            "source": "geo://default/world",
+            "areaIds": "> primary | seriesByName(\"Country\")",
+            "areaValues": "> primary | seriesByName(\"First downloads\")",
+            "dataColors": "> areaValues | gradient(mapColors)",
+            "choroplethOpacity": 1,
+            "choroplethEmptyAreaColor": "#e4e8ee",
+            "choroplethStrokeColor": "#ffffff"
+          }
+        ],
+        "center": [
+          30,
+          10
+        ],
+        "zoom": 0.7,
+        "showBaseLayer": false,
+        "showZoomControls": false,
+        "showScale": false
       },
       "dataSources": {
         "primary": "ds_5"
@@ -236,11 +280,20 @@
             "newTab": true
           }
         }
-      ]
+      ],
+      "context": {
+        "mapColors": {
+          "colors": [
+            "#cfe2fb",
+            "#5b9ff0",
+            "#0b3f86"
+          ]
+        }
+      }
     },
     "viz_6": {
       "type": "splunk.bar",
-      "title": "Devices",
+      "title": "Top countries",
       "options": {
         "xAxisTitleVisibility": "hide",
         "yAxisTitleVisibility": "hide",
@@ -254,7 +307,8 @@
           "#008a17",
           "#6a4ce2",
           "#ec4647"
-        ]
+        ],
+        "dataValuesDisplay": "all"
       },
       "dataSources": {
         "primary": "ds_6"
@@ -270,10 +324,21 @@
       ]
     },
     "viz_7": {
-      "type": "splunk.table",
-      "title": "App versions",
+      "type": "splunk.pie",
+      "title": "Devices",
       "options": {
-        "count": 10
+        "showDonutHole": true,
+        "labelDisplay": "valuesAndPercentage",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ]
       },
       "dataSources": {
         "primary": "ds_7"
@@ -287,6 +352,104 @@
           }
         }
       ]
+    },
+    "viz_8": {
+      "type": "splunk.area",
+      "title": "Versions people install and update to",
+      "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
+        "legendDisplay": "bottom",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ],
+        "stackMode": "stacked",
+        "seriesColorsByField": {
+          "OTHER": "#8a94a3"
+        },
+        "nullValueDisplay": "zero"
+      },
+      "dataSources": {
+        "primary": "ds_8"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Downloads and updates per day. Choose one app to compare its versions."
+    },
+    "viz_9": {
+      "type": "splunk.table",
+      "title": "App versions",
+      "options": {
+        "count": 10,
+        "columnFormat": {
+          "First downloads": {
+            "rowBackgroundColors": "> table | seriesByName(\"First downloads\") | gradient(shade0)"
+          },
+          "Updates": {
+            "rowBackgroundColors": "> table | seriesByName(\"Updates\") | gradient(shade1)"
+          },
+          "Version": {
+            "align": "> table | seriesByName(\"Version\") | pick(leftAlign)"
+          },
+          "Units per day": {
+            "sparklineTypes": "> table | seriesByName(\"Units per day\") | pick(trendType)",
+            "sparklineColors": "> table | seriesByName(\"Units per day\") | pick(trendColor)",
+            "sparklineAreaColors": "> table | seriesByName(\"Units per day\") | pick(trendArea)"
+          }
+        }
+      },
+      "dataSources": {
+        "primary": "ds_9"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "context": {
+        "shade0": {
+          "colors": [
+            "#ffffff",
+            "#a9cdf7"
+          ]
+        },
+        "shade1": {
+          "colors": [
+            "#ffffff",
+            "#fbc9ae"
+          ]
+        },
+        "leftAlign": [
+          "left"
+        ],
+        "trendType": [
+          "area"
+        ],
+        "trendColor": [
+          "#257de0"
+        ],
+        "trendArea": [
+          "#a9cdf7"
+        ]
+      }
     }
   },
   "defaults": {
@@ -305,7 +468,7 @@
     "type": "grid",
     "options": {
       "width": 1440,
-      "height": 1090
+      "height": 1510
     },
     "structure": [
       {
@@ -315,7 +478,7 @@
           "x": 0,
           "y": 0,
           "w": 480,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -325,7 +488,7 @@
           "x": 480,
           "y": 0,
           "w": 480,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -335,7 +498,7 @@
           "x": 960,
           "y": 0,
           "w": 480,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -343,7 +506,7 @@
         "type": "block",
         "position": {
           "x": 0,
-          "y": 130,
+          "y": 170,
           "w": 1440,
           "h": 300
         }
@@ -353,9 +516,9 @@
         "type": "block",
         "position": {
           "x": 0,
-          "y": 430,
+          "y": 470,
           "w": 720,
-          "h": 320
+          "h": 380
         }
       },
       {
@@ -363,17 +526,37 @@
         "type": "block",
         "position": {
           "x": 720,
-          "y": 430,
-          "w": 720,
-          "h": 320
+          "y": 470,
+          "w": 389,
+          "h": 380
         }
       },
       {
         "item": "viz_7",
         "type": "block",
         "position": {
+          "x": 1109,
+          "y": 470,
+          "w": 331,
+          "h": 380
+        }
+      },
+      {
+        "item": "viz_8",
+        "type": "block",
+        "position": {
           "x": 0,
-          "y": 750,
+          "y": 850,
+          "w": 1440,
+          "h": 320
+        }
+      },
+      {
+        "item": "viz_9",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 1170,
           "w": 1440,
           "h": 340
         }

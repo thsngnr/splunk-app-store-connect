@@ -102,7 +102,7 @@
       "name": "Spend (USD)",
       "options": {
         "extend": "ds_base",
-        "query": "| stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | fields spend | fillnull spend"
+        "query": "| timechart span=1d sum(spend_usd) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
       }
     },
     "ds_2": {
@@ -110,7 +110,7 @@
       "name": "Impressions",
       "options": {
         "extend": "ds_base",
-        "query": "| stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | fields impressions | fillnull impressions"
+        "query": "| timechart span=1d sum(impressions) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
       }
     },
     "ds_3": {
@@ -118,23 +118,23 @@
       "name": "Taps",
       "options": {
         "extend": "ds_base",
-        "query": "| stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | fields taps | fillnull taps"
+        "query": "| timechart span=1d sum(taps) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
       }
     },
     "ds_4": {
+      "type": "ds.chain",
+      "name": "Installs",
+      "options": {
+        "extend": "ds_base",
+        "query": "| timechart span=1d sum(total_installs) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
+      }
+    },
+    "ds_5": {
       "type": "ds.chain",
       "name": "Tap rate",
       "options": {
         "extend": "ds_base",
         "query": "| stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | eval n=round(100*taps/impressions, 1) | fields n"
-      }
-    },
-    "ds_5": {
-      "type": "ds.chain",
-      "name": "Installs",
-      "options": {
-        "extend": "ds_base",
-        "query": "| stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs | fields installs | fillnull installs"
       }
     },
     "ds_6": {
@@ -162,6 +162,34 @@
       }
     },
     "ds_9": {
+      "type": "ds.search",
+      "name": "Keywords by spend (USD)",
+      "options": {
+        "query": "`appstore_ads(keyword)` | search app=\"$app$\" campaign_name=\"$campaign$\" | stats sum(spend_usd) as n by keyword | where n>0 | eval n=round(n, 2) | sort 8 - n | rename n as \"Spend (USD)\""
+      }
+    },
+    "ds_10": {
+      "type": "ds.search",
+      "name": "Keywords by installs",
+      "options": {
+        "query": "`appstore_ads(keyword)` | search app=\"$app$\" campaign_name=\"$campaign$\" | stats sum(total_installs) as n by keyword | where n>0 | eval n=round(n, 2) | sort 8 - n | rename n as \"Installs\""
+      }
+    },
+    "ds_11": {
+      "type": "ds.search",
+      "name": "Search terms by taps",
+      "options": {
+        "query": "`appstore_ads(search_term)` | search app=\"$app$\" campaign_name=\"$campaign$\" | fillnull value=\"(not shown by Apple)\" search_term | stats sum(taps) as n by search_term | where n>0 | eval n=round(n, 2) | sort 8 - n | rename n as \"Taps\""
+      }
+    },
+    "ds_12": {
+      "type": "ds.search",
+      "name": "Search terms by installs",
+      "options": {
+        "query": "`appstore_ads(search_term)` | search app=\"$app$\" campaign_name=\"$campaign$\" | fillnull value=\"(not shown by Apple)\" search_term | stats sum(total_installs) as n by search_term | where n>0 | eval n=round(n, 2) | sort 8 - n | rename n as \"Installs\""
+      }
+    },
+    "ds_13": {
       "type": "ds.chain",
       "name": "Campaigns",
       "options": {
@@ -169,21 +197,21 @@
         "query": "| stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs by app campaign_name | eval cpi=if(installs>0, round(spend/installs, 2), null()), cpt=if(taps>0, round(spend/taps, 2), null()), ttr=if(impressions>0, round(100*taps/impressions, 1), null()), spend=round(spend, 2) | sort - spend | rename app as App campaign_name as Campaign ad_group_name as \"Ad group\" keyword as Keyword match_type as Match search_term as \"Search term\" spend as \"Spend (USD)\" impressions as Impressions taps as Taps installs as Installs cpi as \"Cost per install (USD)\" cpt as \"Cost per tap (USD)\" ttr as \"Tap rate (%)\""
       }
     },
-    "ds_10": {
+    "ds_14": {
       "type": "ds.search",
       "name": "Keywords",
       "options": {
         "query": "`appstore_ads(keyword)` | search app=\"$app$\" campaign_name=\"$campaign$\" | stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs by campaign_name keyword match_type | eval cpi=if(installs>0, round(spend/installs, 2), null()), cpt=if(taps>0, round(spend/taps, 2), null()), ttr=if(impressions>0, round(100*taps/impressions, 1), null()), spend=round(spend, 2) | sort - spend | rename app as App campaign_name as Campaign ad_group_name as \"Ad group\" keyword as Keyword match_type as Match search_term as \"Search term\" spend as \"Spend (USD)\" impressions as Impressions taps as Taps installs as Installs cpi as \"Cost per install (USD)\" cpt as \"Cost per tap (USD)\" ttr as \"Tap rate (%)\""
       }
     },
-    "ds_11": {
+    "ds_15": {
       "type": "ds.search",
       "name": "Search terms",
       "options": {
         "query": "`appstore_ads(search_term)` | search app=\"$app$\" campaign_name=\"$campaign$\" | fillnull value=\"(not shown by Apple)\" search_term | stats sum(spend_usd) as spend sum(impressions) as impressions sum(taps) as taps sum(total_installs) as installs by campaign_name search_term | eval cpi=if(installs>0, round(spend/installs, 2), null()), cpt=if(taps>0, round(spend/taps, 2), null()), ttr=if(impressions>0, round(100*taps/impressions, 1), null()), spend=round(spend, 2) | sort - spend | rename app as App campaign_name as Campaign ad_group_name as \"Ad group\" keyword as Keyword match_type as Match search_term as \"Search term\" spend as \"Spend (USD)\" impressions as Impressions taps as Taps installs as Installs cpi as \"Cost per install (USD)\" cpt as \"Cost per tap (USD)\" ttr as \"Tap rate (%)\""
       }
     },
-    "ds_12": {
+    "ds_16": {
       "type": "ds.search",
       "name": "Campaign status and budget",
       "options": {
@@ -198,7 +226,13 @@
       "options": {
         "numberPrecision": 2,
         "unit": "$",
-        "unitPosition": "before"
+        "unitPosition": "before",
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#f47230"
       },
       "dataSources": {
         "primary": "ds_1"
@@ -218,7 +252,13 @@
       "type": "splunk.singlevalue",
       "title": "Impressions",
       "options": {
-        "numberPrecision": 0
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#257de0"
       },
       "dataSources": {
         "primary": "ds_2"
@@ -237,7 +277,13 @@
       "type": "splunk.singlevalue",
       "title": "Taps",
       "options": {
-        "numberPrecision": 0
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#257de0"
       },
       "dataSources": {
         "primary": "ds_3"
@@ -254,10 +300,15 @@
     },
     "viz_4": {
       "type": "splunk.singlevalue",
-      "title": "Tap rate",
+      "title": "Installs",
       "options": {
-        "numberPrecision": 1,
-        "unit": "%"
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#00b894"
       },
       "dataSources": {
         "primary": "ds_4"
@@ -274,9 +325,10 @@
     },
     "viz_5": {
       "type": "splunk.singlevalue",
-      "title": "Installs",
+      "title": "Tap rate",
       "options": {
-        "numberPrecision": 0
+        "numberPrecision": 1,
+        "unit": "%"
       },
       "dataSources": {
         "primary": "ds_5"
@@ -329,7 +381,10 @@
           "#6a4ce2",
           "#ec4647"
         ],
-        "stackMode": "stacked"
+        "stackMode": "stacked",
+        "seriesColorsByField": {
+          "OTHER": "#8a94a3"
+        }
       },
       "dataSources": {
         "primary": "ds_7"
@@ -362,7 +417,10 @@
           "#6a4ce2",
           "#ec4647"
         ],
-        "stackMode": "stacked"
+        "stackMode": "stacked",
+        "seriesColorsByField": {
+          "OTHER": "#8a94a3"
+        }
       },
       "dataSources": {
         "primary": "ds_8"
@@ -378,10 +436,16 @@
       ]
     },
     "viz_9": {
-      "type": "splunk.table",
-      "title": "Campaigns",
+      "type": "splunk.bar",
+      "title": "Keywords by spend (USD)",
       "options": {
-        "count": 10
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
+        "legendDisplay": "off",
+        "seriesColors": [
+          "#f47230"
+        ],
+        "dataValuesDisplay": "all"
       },
       "dataSources": {
         "primary": "ds_9"
@@ -397,10 +461,16 @@
       ]
     },
     "viz_10": {
-      "type": "splunk.table",
-      "title": "Keywords",
+      "type": "splunk.bar",
+      "title": "Keywords by installs",
       "options": {
-        "count": 10
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
+        "legendDisplay": "off",
+        "seriesColors": [
+          "#00b894"
+        ],
+        "dataValuesDisplay": "all"
       },
       "dataSources": {
         "primary": "ds_10"
@@ -416,10 +486,16 @@
       ]
     },
     "viz_11": {
-      "type": "splunk.table",
-      "title": "Search terms",
+      "type": "splunk.bar",
+      "title": "Search terms by taps",
       "options": {
-        "count": 10
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
+        "legendDisplay": "off",
+        "seriesColors": [
+          "#257de0"
+        ],
+        "dataValuesDisplay": "all"
       },
       "dataSources": {
         "primary": "ds_11"
@@ -435,13 +511,188 @@
       ]
     },
     "viz_12": {
+      "type": "splunk.bar",
+      "title": "Search terms by installs",
+      "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
+        "legendDisplay": "off",
+        "seriesColors": [
+          "#00b894"
+        ],
+        "dataValuesDisplay": "all"
+      },
+      "dataSources": {
+        "primary": "ds_12"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_13": {
+      "type": "splunk.table",
+      "title": "Campaigns",
+      "options": {
+        "count": 10,
+        "columnFormat": {
+          "Spend (USD)": {
+            "rowBackgroundColors": "> table | seriesByName(\"Spend (USD)\") | gradient(shade0)"
+          },
+          "Installs": {
+            "rowBackgroundColors": "> table | seriesByName(\"Installs\") | gradient(shade1)"
+          },
+          "Tap rate (%)": {
+            "rowBackgroundColors": "> table | seriesByName(\"Tap rate (%)\") | gradient(shade2)"
+          }
+        }
+      },
+      "dataSources": {
+        "primary": "ds_13"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "context": {
+        "shade0": {
+          "colors": [
+            "#ffffff",
+            "#fbc9ae"
+          ]
+        },
+        "shade1": {
+          "colors": [
+            "#ffffff",
+            "#9fe3d0"
+          ]
+        },
+        "shade2": {
+          "colors": [
+            "#ffffff",
+            "#a9cdf7"
+          ]
+        }
+      }
+    },
+    "viz_14": {
+      "type": "splunk.table",
+      "title": "Keywords",
+      "options": {
+        "count": 10,
+        "columnFormat": {
+          "Spend (USD)": {
+            "rowBackgroundColors": "> table | seriesByName(\"Spend (USD)\") | gradient(shade0)"
+          },
+          "Installs": {
+            "rowBackgroundColors": "> table | seriesByName(\"Installs\") | gradient(shade1)"
+          },
+          "Tap rate (%)": {
+            "rowBackgroundColors": "> table | seriesByName(\"Tap rate (%)\") | gradient(shade2)"
+          }
+        }
+      },
+      "dataSources": {
+        "primary": "ds_14"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "context": {
+        "shade0": {
+          "colors": [
+            "#ffffff",
+            "#fbc9ae"
+          ]
+        },
+        "shade1": {
+          "colors": [
+            "#ffffff",
+            "#9fe3d0"
+          ]
+        },
+        "shade2": {
+          "colors": [
+            "#ffffff",
+            "#a9cdf7"
+          ]
+        }
+      }
+    },
+    "viz_15": {
+      "type": "splunk.table",
+      "title": "Search terms",
+      "options": {
+        "count": 10,
+        "columnFormat": {
+          "Spend (USD)": {
+            "rowBackgroundColors": "> table | seriesByName(\"Spend (USD)\") | gradient(shade0)"
+          },
+          "Installs": {
+            "rowBackgroundColors": "> table | seriesByName(\"Installs\") | gradient(shade1)"
+          },
+          "Tap rate (%)": {
+            "rowBackgroundColors": "> table | seriesByName(\"Tap rate (%)\") | gradient(shade2)"
+          }
+        }
+      },
+      "dataSources": {
+        "primary": "ds_15"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "context": {
+        "shade0": {
+          "colors": [
+            "#ffffff",
+            "#fbc9ae"
+          ]
+        },
+        "shade1": {
+          "colors": [
+            "#ffffff",
+            "#9fe3d0"
+          ]
+        },
+        "shade2": {
+          "colors": [
+            "#ffffff",
+            "#a9cdf7"
+          ]
+        }
+      }
+    },
+    "viz_16": {
       "type": "splunk.table",
       "title": "Campaign status and budget",
       "options": {
         "count": 5
       },
       "dataSources": {
-        "primary": "ds_12"
+        "primary": "ds_16"
       },
       "eventHandlers": [
         {
@@ -470,7 +721,7 @@
     "type": "grid",
     "options": {
       "width": 1440,
-      "height": 1710
+      "height": 2350
     },
     "structure": [
       {
@@ -480,7 +731,7 @@
           "x": 0,
           "y": 0,
           "w": 240,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -490,7 +741,7 @@
           "x": 240,
           "y": 0,
           "w": 240,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -500,7 +751,7 @@
           "x": 480,
           "y": 0,
           "w": 240,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -510,7 +761,7 @@
           "x": 720,
           "y": 0,
           "w": 240,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -520,7 +771,7 @@
           "x": 960,
           "y": 0,
           "w": 240,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -530,7 +781,7 @@
           "x": 1200,
           "y": 0,
           "w": 240,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -538,7 +789,7 @@
         "type": "block",
         "position": {
           "x": 0,
-          "y": 130,
+          "y": 170,
           "w": 720,
           "h": 300
         }
@@ -548,7 +799,7 @@
         "type": "block",
         "position": {
           "x": 720,
-          "y": 130,
+          "y": 170,
           "w": 720,
           "h": 300
         }
@@ -558,19 +809,19 @@
         "type": "block",
         "position": {
           "x": 0,
-          "y": 430,
-          "w": 1440,
-          "h": 260
+          "y": 470,
+          "w": 720,
+          "h": 320
         }
       },
       {
         "item": "viz_10",
         "type": "block",
         "position": {
-          "x": 0,
-          "y": 690,
-          "w": 1440,
-          "h": 400
+          "x": 720,
+          "y": 470,
+          "w": 720,
+          "h": 320
         }
       },
       {
@@ -578,17 +829,57 @@
         "type": "block",
         "position": {
           "x": 0,
-          "y": 1090,
-          "w": 1440,
-          "h": 400
+          "y": 790,
+          "w": 720,
+          "h": 320
         }
       },
       {
         "item": "viz_12",
         "type": "block",
         "position": {
+          "x": 720,
+          "y": 790,
+          "w": 720,
+          "h": 320
+        }
+      },
+      {
+        "item": "viz_13",
+        "type": "block",
+        "position": {
           "x": 0,
-          "y": 1490,
+          "y": 1110,
+          "w": 1440,
+          "h": 220
+        }
+      },
+      {
+        "item": "viz_14",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 1330,
+          "w": 1440,
+          "h": 400
+        }
+      },
+      {
+        "item": "viz_15",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 1730,
+          "w": 1440,
+          "h": 400
+        }
+      },
+      {
+        "item": "viz_16",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 2130,
           "w": 1440,
           "h": 220
         }

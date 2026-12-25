@@ -1,0 +1,778 @@
+<dashboard version="2" theme="light">
+  <label>Subscriptions</label>
+  <description>Active subscriptions, trials, recurring revenue and what subscribers do.</description>
+  <definition><![CDATA[
+{
+  "title": "Subscriptions",
+  "description": "Active subscriptions, trials, recurring revenue and what subscribers do.",
+  "inputs": {
+    "input_time": {
+      "type": "input.timerange",
+      "title": "Time range",
+      "options": {
+        "token": "global_time",
+        "defaultValue": "-30d@d,now"
+      }
+    },
+    "input_app": {
+      "type": "input.dropdown",
+      "title": "App",
+      "dataSources": {
+        "primary": "ds_app"
+      },
+      "options": {
+        "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
+        "token": "app",
+        "defaultValue": "*"
+      },
+      "context": {
+        "formattedConfig": {
+          "number": {
+            "prefix": ""
+          }
+        },
+        "formattedStatics": ">statics | formatByType(formattedConfig)",
+        "statics": [
+          [
+            "All"
+          ],
+          [
+            "*"
+          ]
+        ],
+        "label": ">primary | seriesByName(\"app_name\") | renameSeries(\"label\") | formatByType(formattedConfig)",
+        "value": ">primary | seriesByName(\"app_name\") | renameSeries(\"value\") | formatByType(formattedConfig)"
+      }
+    }
+  },
+  "dataSources": {
+    "ds_app": {
+      "type": "ds.search",
+      "name": "App",
+      "options": {
+        "query": "`appstore_apps` | stats count by app_name | fields app_name"
+      }
+    },
+    "ds_base": {
+      "type": "ds.search",
+      "name": "Shared data",
+      "options": {
+        "query": "`appstore_subscriptions` | search app=\"$app$\" | bin _time span=1d | stats sum(paid) as paid sum(trial) as trial sum(retry) as retry sum(mrr_usd) as mrr_usd values(last_day) as last_day by _time report_date app plan country_code device"
+      }
+    },
+    "ds_1": {
+      "type": "ds.chain",
+      "name": "Paid subscriptions",
+      "options": {
+        "extend": "ds_base",
+        "query": "| stats sum(paid) as daily values(last_day) as last_day by _time report_date | eventstats sum(eval(if(report_date=last_day, daily, 0))) as n | sort 0 _time | fields _time daily n | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
+      }
+    },
+    "ds_2": {
+      "type": "ds.chain",
+      "name": "Free trials and offers",
+      "options": {
+        "extend": "ds_base",
+        "query": "| stats sum(trial) as daily values(last_day) as last_day by _time report_date | eventstats sum(eval(if(report_date=last_day, daily, 0))) as n | sort 0 _time | fields _time daily n | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
+      }
+    },
+    "ds_3": {
+      "type": "ds.chain",
+      "name": "Monthly recurring revenue (USD)",
+      "options": {
+        "extend": "ds_base",
+        "query": "| stats sum(mrr_usd) as daily values(last_day) as last_day by _time report_date | eventstats sum(eval(if(report_date=last_day, daily, 0))) as n | sort 0 _time | fields _time daily n | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
+      }
+    },
+    "ds_4": {
+      "type": "ds.chain",
+      "name": "Payment problems",
+      "options": {
+        "extend": "ds_base",
+        "query": "| stats sum(retry) as daily values(last_day) as last_day by _time report_date | eventstats sum(eval(if(report_date=last_day, daily, 0))) as n | sort 0 _time | fields _time daily n | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
+      }
+    },
+    "ds_5": {
+      "type": "ds.search",
+      "name": "Trials turned paid",
+      "options": {
+        "query": "`appstore_subscription_events` | search app=\"$app$\" event=\"Paid Subscription from *\" | stats sum(quantity) as n | fillnull n"
+      }
+    },
+    "ds_6": {
+      "type": "ds.search",
+      "name": "Cancellations",
+      "options": {
+        "query": "`appstore_subscription_events` | search app=\"$app$\" event=\"Cancel*\" | stats sum(quantity) as n | fillnull n"
+      }
+    },
+    "ds_7": {
+      "type": "ds.chain",
+      "name": "Active subscriptions per day",
+      "options": {
+        "extend": "ds_base",
+        "query": "| timechart span=1d sum(paid) as Paid sum(trial) as \"Free trials and offers\" sum(retry) as \"Payment problems\""
+      }
+    },
+    "ds_8": {
+      "type": "ds.chain",
+      "name": "Monthly recurring revenue by app (USD)",
+      "options": {
+        "extend": "ds_base",
+        "query": "| timechart span=1d limit=7 sum(mrr_usd) by app"
+      }
+    },
+    "ds_9": {
+      "type": "ds.search",
+      "name": "What subscribers did per day",
+      "options": {
+        "query": "`appstore_subscription_events` | search app=\"$app$\" | timechart span=1d limit=7 sum(quantity) by event | fillnull"
+      }
+    },
+    "ds_10": {
+      "type": "ds.search",
+      "name": "Events in total",
+      "options": {
+        "query": "`appstore_subscription_events` | search app=\"$app$\" | stats sum(quantity) as Subscriptions by event | sort - Subscriptions"
+      }
+    },
+    "ds_11": {
+      "type": "ds.chain",
+      "name": "Active plans",
+      "options": {
+        "extend": "ds_base",
+        "query": "| where report_date=last_day | eval n=paid+trial | stats sum(n) as n by plan | where n>0 | sort - n"
+      }
+    },
+    "ds_12": {
+      "type": "ds.chain",
+      "name": "Active subscriptions around the world",
+      "options": {
+        "extend": "ds_base",
+        "query": "| where report_date=last_day | eval active=paid+trial | stats sum(active) as value by country_code | lookup appstore_countries iso2 AS country_code OUTPUT country AS Country | eval Country=coalesce(Country, country_code) | stats sum(value) as value by Country | where value>0 | eval value=round(value, 2) | sort - value | rename value as \"Subscriptions\""
+      }
+    },
+    "ds_13": {
+      "type": "ds.chain",
+      "name": "Devices",
+      "options": {
+        "extend": "ds_base",
+        "query": "| where report_date=last_day | eval n=paid+trial | stats sum(n) as n by device | where n>0 | sort - n"
+      }
+    },
+    "ds_14": {
+      "type": "ds.search",
+      "name": "Latest events",
+      "options": {
+        "query": "`appstore_subscription_events` | search app=\"$app$\" | sort 100 - _time | eval Date=strftime(_time, \"%F\") | lookup appstore_countries iso2 AS country_code OUTPUT country AS Country | eval Country=coalesce(Country, country_code) | table Date app event plan previous_subscription_name Country device quantity | rename app as App event as Event plan as Plan previous_subscription_name as \"Previous plan\" device as Device quantity as Subscriptions"
+      }
+    }
+  },
+  "visualizations": {
+    "viz_1": {
+      "type": "splunk.singlevalue",
+      "title": "Paid subscriptions",
+      "options": {
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#257de0"
+      },
+      "dataSources": {
+        "primary": "ds_1"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "On the newest report day"
+    },
+    "viz_2": {
+      "type": "splunk.singlevalue",
+      "title": "Free trials and offers",
+      "options": {
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#00b894"
+      },
+      "dataSources": {
+        "primary": "ds_2"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "On the newest report day"
+    },
+    "viz_3": {
+      "type": "splunk.singlevalue",
+      "title": "Monthly recurring revenue (USD)",
+      "options": {
+        "numberPrecision": 2,
+        "unit": "$",
+        "unitPosition": "before",
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#6a4ce2"
+      },
+      "dataSources": {
+        "primary": "ds_3"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Estimate, after Apple's commission"
+    },
+    "viz_4": {
+      "type": "splunk.singlevalue",
+      "title": "Payment problems",
+      "options": {
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#ec4647"
+      },
+      "dataSources": {
+        "primary": "ds_4"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Billing retry or grace period"
+    },
+    "viz_5": {
+      "type": "splunk.singlevalue",
+      "title": "Trials turned paid",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_5"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "In the time range"
+    },
+    "viz_6": {
+      "type": "splunk.singlevalue",
+      "title": "Cancellations",
+      "options": {
+        "numberPrecision": 0
+      },
+      "dataSources": {
+        "primary": "ds_6"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "In the time range"
+    },
+    "viz_7": {
+      "type": "splunk.area",
+      "title": "Active subscriptions per day",
+      "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
+        "legendDisplay": "bottom",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ],
+        "stackMode": "stacked",
+        "seriesColorsByField": {
+          "Paid": "#257de0",
+          "Free trials and offers": "#00b894",
+          "Payment problems": "#ec4647"
+        },
+        "nullValueDisplay": "gaps"
+      },
+      "dataSources": {
+        "primary": "ds_7"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_8": {
+      "type": "splunk.area",
+      "title": "Monthly recurring revenue by app (USD)",
+      "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
+        "legendDisplay": "bottom",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ],
+        "stackMode": "stacked",
+        "seriesColorsByField": {
+          "OTHER": "#8a94a3"
+        },
+        "nullValueDisplay": "gaps"
+      },
+      "dataSources": {
+        "primary": "ds_8"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Estimate: yearly plans count with a twelfth of their price"
+    },
+    "viz_9": {
+      "type": "splunk.column",
+      "title": "What subscribers did per day",
+      "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
+        "legendDisplay": "bottom",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ],
+        "stackMode": "stacked",
+        "seriesColorsByField": {
+          "OTHER": "#8a94a3"
+        }
+      },
+      "dataSources": {
+        "primary": "ds_9"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_10": {
+      "type": "splunk.bar",
+      "title": "Events in total",
+      "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
+        "legendDisplay": "off",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ],
+        "dataValuesDisplay": "all"
+      },
+      "dataSources": {
+        "primary": "ds_10"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ]
+    },
+    "viz_11": {
+      "type": "splunk.pie",
+      "title": "Active plans",
+      "options": {
+        "showDonutHole": true,
+        "labelDisplay": "valuesAndPercentage",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ]
+      },
+      "dataSources": {
+        "primary": "ds_11"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Paid and free, newest report day"
+    },
+    "viz_12": {
+      "type": "splunk.map",
+      "title": "Active subscriptions around the world",
+      "options": {
+        "layers": [
+          {
+            "type": "choropleth",
+            "source": "geo://default/world",
+            "areaIds": "> primary | seriesByName(\"Country\")",
+            "areaValues": "> primary | seriesByName(\"Subscriptions\")",
+            "dataColors": "> areaValues | gradient(mapColors)",
+            "choroplethOpacity": 1,
+            "choroplethEmptyAreaColor": "#e4e8ee",
+            "choroplethStrokeColor": "#ffffff"
+          }
+        ],
+        "center": [
+          30,
+          10
+        ],
+        "zoom": 0.7,
+        "showBaseLayer": false,
+        "showZoomControls": false,
+        "showScale": false
+      },
+      "dataSources": {
+        "primary": "ds_12"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "context": {
+        "mapColors": {
+          "colors": [
+            "#cfe2fb",
+            "#5b9ff0",
+            "#0b3f86"
+          ]
+        }
+      },
+      "description": "Paid and free, newest report day"
+    },
+    "viz_13": {
+      "type": "splunk.pie",
+      "title": "Devices",
+      "options": {
+        "showDonutHole": true,
+        "labelDisplay": "valuesAndPercentage",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ]
+      },
+      "dataSources": {
+        "primary": "ds_13"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Paid and free, newest report day"
+    },
+    "viz_14": {
+      "type": "splunk.table",
+      "title": "Latest events",
+      "options": {
+        "count": 8,
+        "columnFormat": {
+          "Event": {
+            "rowColors": "> table | seriesByName(\"Event\") | matchValue(words0)"
+          }
+        }
+      },
+      "dataSources": {
+        "primary": "ds_14"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "context": {
+        "words0": [
+          {
+            "match": "Cancel",
+            "value": "#c62828"
+          },
+          {
+            "match": "Paid Subscription from Introductory Offer",
+            "value": "#008a17"
+          },
+          {
+            "match": "Subscribe",
+            "value": "#008a17"
+          }
+        ]
+      }
+    }
+  },
+  "defaults": {
+    "dataSources": {
+      "ds.search": {
+        "options": {
+          "queryParameters": {
+            "earliest": "$global_time.earliest$",
+            "latest": "$global_time.latest$"
+          }
+        }
+      }
+    }
+  },
+  "layout": {
+    "type": "grid",
+    "options": {
+      "width": 1440,
+      "height": 1510
+    },
+    "structure": [
+      {
+        "item": "viz_1",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "w": 240,
+          "h": 170
+        }
+      },
+      {
+        "item": "viz_2",
+        "type": "block",
+        "position": {
+          "x": 240,
+          "y": 0,
+          "w": 240,
+          "h": 170
+        }
+      },
+      {
+        "item": "viz_3",
+        "type": "block",
+        "position": {
+          "x": 480,
+          "y": 0,
+          "w": 240,
+          "h": 170
+        }
+      },
+      {
+        "item": "viz_4",
+        "type": "block",
+        "position": {
+          "x": 720,
+          "y": 0,
+          "w": 240,
+          "h": 170
+        }
+      },
+      {
+        "item": "viz_5",
+        "type": "block",
+        "position": {
+          "x": 960,
+          "y": 0,
+          "w": 240,
+          "h": 170
+        }
+      },
+      {
+        "item": "viz_6",
+        "type": "block",
+        "position": {
+          "x": 1200,
+          "y": 0,
+          "w": 240,
+          "h": 170
+        }
+      },
+      {
+        "item": "viz_7",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 170,
+          "w": 720,
+          "h": 320
+        }
+      },
+      {
+        "item": "viz_8",
+        "type": "block",
+        "position": {
+          "x": 720,
+          "y": 170,
+          "w": 720,
+          "h": 320
+        }
+      },
+      {
+        "item": "viz_9",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 490,
+          "w": 864,
+          "h": 320
+        }
+      },
+      {
+        "item": "viz_10",
+        "type": "block",
+        "position": {
+          "x": 864,
+          "y": 490,
+          "w": 576,
+          "h": 320
+        }
+      },
+      {
+        "item": "viz_11",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 810,
+          "w": 360,
+          "h": 380
+        }
+      },
+      {
+        "item": "viz_12",
+        "type": "block",
+        "position": {
+          "x": 360,
+          "y": 810,
+          "w": 720,
+          "h": 380
+        }
+      },
+      {
+        "item": "viz_13",
+        "type": "block",
+        "position": {
+          "x": 1080,
+          "y": 810,
+          "w": 360,
+          "h": 380
+        }
+      },
+      {
+        "item": "viz_14",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 1190,
+          "w": 1440,
+          "h": 320
+        }
+      }
+    ],
+    "globalInputs": [
+      "input_time",
+      "input_app"
+    ]
+  }
+}
+  ]]></definition>
+</dashboard>

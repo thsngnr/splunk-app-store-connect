@@ -65,7 +65,7 @@
       "name": "Proceeds (USD)",
       "options": {
         "extend": "ds_base",
-        "query": "| stats sum(proceeds_usd) as n count as rows | eval n=coalesce(n, 0) | fields n"
+        "query": "| timechart span=1d sum(proceeds_usd) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
       }
     },
     "ds_2": {
@@ -73,7 +73,7 @@
       "name": "Paid units",
       "options": {
         "extend": "ds_base",
-        "query": "| stats sum(paid) as n count as rows | eval n=coalesce(n, 0) | fields n"
+        "query": "| timechart span=1d sum(paid) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
       }
     },
     "ds_3": {
@@ -89,7 +89,7 @@
       "name": "Refunded units",
       "options": {
         "extend": "ds_base",
-        "query": "| stats sum(refunded) as n count as rows | eval n=coalesce(n, 0) | fields n"
+        "query": "| timechart span=1d sum(refunded) as daily | eval daily=coalesce(daily, 0) | eventstats sum(daily) as n | where _time<relative_time(now(), \"@d\") | eval daily=if(daily=0, 0.0001, daily) | appendpipe [| stats count | where count=0 | eval _time=now(), daily=0, n=0 | fields _time daily n]"
       }
     },
     "ds_5": {
@@ -102,21 +102,45 @@
     },
     "ds_6": {
       "type": "ds.chain",
-      "name": "Products",
+      "name": "Proceeds added up (USD)",
       "options": {
         "extend": "ds_base",
-        "query": "| stats sum(units) as units sum(proceeds_usd) as proceeds by app title | eval proceeds=round(proceeds, 2) | sort - proceeds | rename app as App title as Product units as Units proceeds as \"Proceeds (USD)\""
+        "query": "| timechart span=1d sum(proceeds_usd) as Proceeds | fillnull | accum Proceeds | eval Proceeds=round(Proceeds, 2)"
       }
     },
     "ds_7": {
       "type": "ds.chain",
-      "name": "Countries by proceeds (USD)",
+      "name": "Proceeds around the world (USD)",
       "options": {
         "extend": "ds_base",
-        "query": "| search paid!=0 | stats sum(proceeds_usd) as proceeds by country_code | sort 10 - proceeds | eval proceeds=round(proceeds, 2) | rename proceeds as \"Proceeds (USD)\""
+        "query": "| search paid!=0 | stats sum(proceeds_usd) as value by country_code | lookup appstore_countries iso2 AS country_code OUTPUT country AS Country | eval Country=coalesce(Country, country_code) | stats sum(value) as value by Country | where value>0 | eval value=round(value, 2) | sort - value | rename value as \"Proceeds\""
       }
     },
     "ds_8": {
+      "type": "ds.chain",
+      "name": "Top countries (USD)",
+      "options": {
+        "extend": "ds_base",
+        "query": "| search paid!=0 | stats sum(proceeds_usd) as value by country_code | lookup appstore_countries iso2 AS country_code OUTPUT country AS Country | eval Country=coalesce(Country, country_code) | stats sum(value) as value by Country | where value>0 | eval value=round(value, 2) | sort - value | rename value as \"Proceeds\" | head 10"
+      }
+    },
+    "ds_9": {
+      "type": "ds.chain",
+      "name": "Proceeds by product (USD)",
+      "options": {
+        "extend": "ds_base",
+        "query": "| eval product=app.\": \".title | stats sum(proceeds_usd) as n by product | where n>0 | eval n=round(n, 2) | sort - n"
+      }
+    },
+    "ds_10": {
+      "type": "ds.chain",
+      "name": "Units by product",
+      "options": {
+        "extend": "ds_base",
+        "query": "| eval product=app.\": \".title | stats sum(units) as n by product | where n>0 | eval n=round(n, 2) | sort - n | rename n as Units"
+      }
+    },
+    "ds_11": {
       "type": "ds.chain",
       "name": "Proceeds by currency",
       "options": {
@@ -132,7 +156,13 @@
       "options": {
         "numberPrecision": 2,
         "unit": "$",
-        "unitPosition": "before"
+        "unitPosition": "before",
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#6a4ce2"
       },
       "dataSources": {
         "primary": "ds_1"
@@ -152,7 +182,13 @@
       "type": "splunk.singlevalue",
       "title": "Paid units",
       "options": {
-        "numberPrecision": 0
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#6a4ce2"
       },
       "dataSources": {
         "primary": "ds_2"
@@ -190,7 +226,13 @@
       "type": "splunk.singlevalue",
       "title": "Refunded units",
       "options": {
-        "numberPrecision": 0
+        "numberPrecision": 0,
+        "majorValue": "> primary | seriesByName(\"n\") | lastPoint()",
+        "sparklineValues": "> primary | seriesByName(\"daily\")",
+        "sparklineDisplay": "below",
+        "trendDisplay": "off",
+        "showSparklineAreaGraph": true,
+        "sparklineStrokeColor": "#ec4647"
       },
       "dataSources": {
         "primary": "ds_4"
@@ -222,7 +264,10 @@
           "#6a4ce2",
           "#ec4647"
         ],
-        "stackMode": "stacked"
+        "stackMode": "stacked",
+        "seriesColorsByField": {
+          "OTHER": "#8a94a3"
+        }
       },
       "dataSources": {
         "primary": "ds_5"
@@ -239,10 +284,15 @@
       "description": "Estimate from stored exchange rates"
     },
     "viz_6": {
-      "type": "splunk.table",
-      "title": "Products",
+      "type": "splunk.area",
+      "title": "Proceeds added up (USD)",
       "options": {
-        "count": 10
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
+        "legendDisplay": "off",
+        "seriesColors": [
+          "#6a4ce2"
+        ]
       },
       "dataSources": {
         "primary": "ds_6"
@@ -255,25 +305,33 @@
             "newTab": true
           }
         }
-      ]
+      ],
+      "description": "Estimate from stored exchange rates"
     },
     "viz_7": {
-      "type": "splunk.bar",
-      "title": "Countries by proceeds (USD)",
+      "type": "splunk.map",
+      "title": "Proceeds around the world (USD)",
       "options": {
-        "xAxisTitleVisibility": "hide",
-        "yAxisTitleVisibility": "hide",
-        "legendDisplay": "off",
-        "seriesColors": [
-          "#257de0",
-          "#f47230",
-          "#00b894",
-          "#f2a600",
-          "#ee7fac",
-          "#008a17",
-          "#6a4ce2",
-          "#ec4647"
-        ]
+        "layers": [
+          {
+            "type": "choropleth",
+            "source": "geo://default/world",
+            "areaIds": "> primary | seriesByName(\"Country\")",
+            "areaValues": "> primary | seriesByName(\"Proceeds\")",
+            "dataColors": "> areaValues | gradient(mapColors)",
+            "choroplethOpacity": 1,
+            "choroplethEmptyAreaColor": "#e4e8ee",
+            "choroplethStrokeColor": "#ffffff"
+          }
+        ],
+        "center": [
+          30,
+          10
+        ],
+        "zoom": 0.7,
+        "showBaseLayer": false,
+        "showZoomControls": false,
+        "showScale": false
       },
       "dataSources": {
         "primary": "ds_7"
@@ -286,13 +344,29 @@
             "newTab": true
           }
         }
-      ]
+      ],
+      "context": {
+        "mapColors": {
+          "colors": [
+            "#dcd5f9",
+            "#9682ec",
+            "#3a2296"
+          ]
+        }
+      },
+      "description": "Estimate from stored exchange rates"
     },
     "viz_8": {
-      "type": "splunk.table",
-      "title": "Proceeds by currency",
+      "type": "splunk.bar",
+      "title": "Top countries (USD)",
       "options": {
-        "count": 10
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
+        "legendDisplay": "off",
+        "seriesColors": [
+          "#6a4ce2"
+        ],
+        "dataValuesDisplay": "all"
       },
       "dataSources": {
         "primary": "ds_8"
@@ -306,6 +380,103 @@
           }
         }
       ],
+      "description": "Estimate from stored exchange rates"
+    },
+    "viz_9": {
+      "type": "splunk.pie",
+      "title": "Proceeds by product (USD)",
+      "options": {
+        "showDonutHole": true,
+        "labelDisplay": "valuesAndPercentage",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ]
+      },
+      "dataSources": {
+        "primary": "ds_9"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Estimate from stored exchange rates"
+    },
+    "viz_10": {
+      "type": "splunk.bar",
+      "title": "Units by product",
+      "options": {
+        "xAxisTitleVisibility": "hide",
+        "yAxisTitleVisibility": "hide",
+        "legendDisplay": "off",
+        "seriesColors": [
+          "#257de0",
+          "#f47230",
+          "#00b894",
+          "#f2a600",
+          "#ee7fac",
+          "#008a17",
+          "#6a4ce2",
+          "#ec4647"
+        ],
+        "dataValuesDisplay": "all"
+      },
+      "dataSources": {
+        "primary": "ds_10"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "description": "Includes free units, such as trials."
+    },
+    "viz_11": {
+      "type": "splunk.table",
+      "title": "Proceeds by currency",
+      "options": {
+        "count": 10,
+        "columnFormat": {
+          "Proceeds (USD)": {
+            "rowBackgroundColors": "> table | seriesByName(\"Proceeds (USD)\") | gradient(shade0)"
+          }
+        }
+      },
+      "dataSources": {
+        "primary": "ds_11"
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.linkToSearch",
+          "options": {
+            "type": "auto",
+            "newTab": true
+          }
+        }
+      ],
+      "context": {
+        "shade0": {
+          "colors": [
+            "#ffffff",
+            "#9fe3d0"
+          ]
+        }
+      },
       "description": "A currency without a USD rate is missing from the USD totals. Add it to the lookup appstore_currency_rates."
     }
   },
@@ -325,7 +496,7 @@
     "type": "grid",
     "options": {
       "width": 1440,
-      "height": 1110
+      "height": 1510
     },
     "structure": [
       {
@@ -335,7 +506,7 @@
           "x": 0,
           "y": 0,
           "w": 360,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -345,7 +516,7 @@
           "x": 360,
           "y": 0,
           "w": 360,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -355,7 +526,7 @@
           "x": 720,
           "y": 0,
           "w": 360,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -365,7 +536,7 @@
           "x": 1080,
           "y": 0,
           "w": 360,
-          "h": 130
+          "h": 170
         }
       },
       {
@@ -373,8 +544,8 @@
         "type": "block",
         "position": {
           "x": 0,
-          "y": 130,
-          "w": 1440,
+          "y": 170,
+          "w": 864,
           "h": 300
         }
       },
@@ -382,28 +553,58 @@
         "item": "viz_6",
         "type": "block",
         "position": {
-          "x": 0,
-          "y": 430,
-          "w": 720,
-          "h": 340
+          "x": 864,
+          "y": 170,
+          "w": 576,
+          "h": 300
         }
       },
       {
         "item": "viz_7",
         "type": "block",
         "position": {
-          "x": 720,
-          "y": 430,
+          "x": 0,
+          "y": 470,
           "w": 720,
-          "h": 340
+          "h": 380
         }
       },
       {
         "item": "viz_8",
         "type": "block",
         "position": {
+          "x": 720,
+          "y": 470,
+          "w": 720,
+          "h": 380
+        }
+      },
+      {
+        "item": "viz_9",
+        "type": "block",
+        "position": {
           "x": 0,
-          "y": 770,
+          "y": 850,
+          "w": 720,
+          "h": 320
+        }
+      },
+      {
+        "item": "viz_10",
+        "type": "block",
+        "position": {
+          "x": 720,
+          "y": 850,
+          "w": 720,
+          "h": 320
+        }
+      },
+      {
+        "item": "viz_11",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 1170,
           "w": 1440,
           "h": 340
         }

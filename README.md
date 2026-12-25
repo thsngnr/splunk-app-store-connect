@@ -56,11 +56,16 @@ sourcetype="apple:ads:campaign" | sort 0 - collected_at | dedup row_id
 
 ## Dashboards
 
-Install `appstore_insights` on the search head. It has six pages: Overview, Revenue, Downloads, Ad Performance, Reviews and
-Versions, and Data Check. Select **Apps and versions** in the App Store Connect input, the app filter needs it.
+Install `appstore_insights` on the search head. It has seven pages: Overview, Revenue, Subscriptions, Downloads,
+Ad Performance, Reviews and Versions, and Data Check. Select **Apps and versions** in the App Store Connect input, the app
+filter needs it.
 
 - The dashboards look in every index you may search. To make them faster, set the macro `appstore_index`, for example to
   `index=appstore`.
+- The Subscriptions page needs the datasets "Subscription summary" and "Subscription events". Apple reports the state of
+  each day, so the page shows the newest report day and never adds up days. Monthly recurring revenue is an estimate:
+  full-price subscriptions only, after Apple's commission, with yearly plans counted as a twelfth of their price.
+- The world maps are part of Splunk and load nothing from outside. Country names come from the lookup `appstore_countries`.
 - Amounts in USD are estimates. The rates are in the lookup `appstore_currency_rates` (ECB reference rates and official
   dollar pegs of 2026-12-24). Update the file when you need newer rates or another currency.
 
