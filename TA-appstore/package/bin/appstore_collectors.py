@@ -18,8 +18,8 @@ from appstore_connect_client import AppStoreAuthError, AppStoreError
 DAILY_REPORTS = {
     # dataset: (sourcetype, reportType, reportSubType, version)
     "sales": ("apple:asc:sales", "SALES", "SUMMARY", "1_1"),
-    "subscriptions": ("apple:asc:subscription", "SUBSCRIPTION", "SUMMARY", "1_3"),
-    "subscription_events": ("apple:asc:subscription_event", "SUBSCRIPTION_EVENT", "SUMMARY", "1_3"),
+    "subscriptions": ("apple:asc:subscription", "SUBSCRIPTION", "SUMMARY", "1_4"),
+    "subscription_events": ("apple:asc:subscription_event", "SUBSCRIPTION_EVENT", "SUMMARY", "1_4"),
 }
 DEFAULT_ANALYTICS = (
     "App Downloads Standard",
