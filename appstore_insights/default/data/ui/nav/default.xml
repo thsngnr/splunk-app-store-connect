@@ -1,12 +1,12 @@
 <nav search_view="search" color="#257DE0">
-  <view name="appstore_overview" default="true" />
-  <view name="appstore_revenue" />
-  <view name="appstore_subscriptions" />
-  <view name="appstore_discovery" />
-  <view name="appstore_downloads" />
-  <view name="appstore_ads" />
-  <view name="appstore_reviews" />
-  <view name="appstore_changes" />
-  <view name="appstore_data_check" />
-  <view name="search" />
+  <view name="appstore_overview" icon="LayoutOverview" default="true" />
+  <view name="appstore_revenue" icon="DollarMark" />
+  <view name="appstore_subscriptions" icon="ArrowsCircularDouble" />
+  <view name="appstore_discovery" icon="Compass" />
+  <view name="appstore_downloads" icon="CloudArrowDown" />
+  <view name="appstore_ads" icon="Megaphone" />
+  <view name="appstore_reviews" icon="Star" />
+  <view name="appstore_changes" icon="PencilRectangle" />
+  <view name="appstore_data_check" icon="CylinderChecked" />
+  <view name="search" icon="Magnifier" />
 </nav>
