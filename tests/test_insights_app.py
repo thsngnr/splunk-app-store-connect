@@ -90,6 +90,25 @@ def test_countries_and_lookups_exist():
     assert len(codes) == len(rows) > 200 and codes["TR"] == "Turkey" and codes["US"] == "United States"
 
 
+def test_amounts_get_their_rate_from_the_automatic_lookups():
+    """The macros use usd_rate and price_rate without a lookup command, so props.conf must add them."""
+    props = (APP / "default/props.conf").read_text()
+    ta = (APP.parent / "TA-appstore/package/default/props.conf").read_text()
+    parts = dict(p.split("]", 1) for p in props.split("[")[1:])
+    assert all("[%s]" % name in ta and "_" not in name for name in parts)
+    for name in ("apple:asc:sales", "apple:asc:subscription", "apple:ads:campaign", "apple:ads:keyword", "apple:ads:searchterm"):
+        assert "OUTPUT usd_rate\n" in parts[name], name
+    assert "OUTPUT usd_rate AS price_rate" in parts["apple:asc:sales"]
+    assert set(re.findall(r"= (appstore_\w+) ", props)) == set(re.findall(r"^\[(\w+)\]", (APP / "default/transforms.conf").read_text(), re.M))
+
+
+def test_every_dataset_of_the_ads_macro_is_a_source_type():
+    ta = (APP.parent / "TA-appstore/package/default/props.conf").read_text()
+    for path in VIEWS.glob("*.xml"):
+        for name in re.findall(r"`appstore_ads\((\w+)\)`", path.read_text()):
+            assert "[apple:ads:%s]" % name in ta, (path.name, name)
+
+
 def test_subscription_days_are_never_added_up():
     """Every report day holds all active subscriptions."""
     d = bd.subscriptions()
@@ -134,7 +153,7 @@ def test_addon_tags_point_to_eventtypes():
     types = set(re.findall(r"^\[(\w+)\]", (default / "eventtypes.conf").read_text(), re.M))
     assert set(re.findall(r"^\[eventtype=(\w+)\]", (default / "tags.conf").read_text(), re.M)) == types
     bin_dir = default.parent / "bin"
-    written = set(re.findall(r'"(apple:\w+:\w+)"', "".join(p.read_text() for p in bin_dir.glob("*.py"))))
+    written = set(re.findall(r'"(apple:[\w:]+)"', "".join(p.read_text() for p in bin_dir.glob("*.py"))))
     assert written == set(re.findall(r"^\[(apple:[\w:]+)\]", (default / "props.conf").read_text(), re.M))
 
 

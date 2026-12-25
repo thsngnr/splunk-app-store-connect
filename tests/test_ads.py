@@ -115,7 +115,7 @@ def test_rows_are_written_once_and_again_when_corrected(tmp_path):
     assert run(fake, ck, out) == 3
     assert fake.asked == [("searchterms", "2026-11-26", "2026-12-25", "7")]
     st, row, _ = out[1]
-    assert st == "apple:ads:search_term"
+    assert st == "apple:ads:searchterm"
     assert row["local_spend"] == "1" and row["currency"] == "USD" and row["tap_install_cpi"] == "0.5"
     assert row["campaign_name"] == "Camp" and row["app_id"] == "99" and row["keyword"] == "kw"
     assert row["country"] == "DE" and row["search_term"] == "a" and row["bid"] == "1"
@@ -179,7 +179,7 @@ def test_settings_on_change_or_daily(tmp_path):
     out.clear()
     assert go(27, {"7": dict(paused, displayStatus="ON_HOLD")}) == 2
     assert [(st, e.get("action")) for st, e, _ in out] == [
-        ("apple:ads:campaign_settings", None), ("apple:ads:change", "deleted")]
+        ("apple:ads:campaign:settings", None), ("apple:ads:change", "deleted")]
 
 
 def test_only_the_campaign_report_runs_without_a_campaign(tmp_path):

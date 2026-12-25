@@ -8,7 +8,7 @@ REQUIREMENTS
   Data collected by the add-on "TA-appstore" (thsngnr Add-on for App Store Connect and Apple Ads).
 
 INSTALL
-  1. Install the add-on TA-appstore first and collect some data. Choose "Apps and versions" in its input.
+  1. Install the add-on TA-appstore first and collect some data. Choose "Apps, version status and changes" in its input.
   2. Apps > Manage Apps > Install app from file, on the search head.
 
 CONFIGURE

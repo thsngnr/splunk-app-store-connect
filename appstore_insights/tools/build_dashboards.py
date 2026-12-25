@@ -388,7 +388,7 @@ def subscriptions():
 
 def ad_performance():
     d = Dash("appstore_ads", "Ad Performance", "Apple Ads spend and results by campaign, keyword and search term.")
-    d.dropdown("campaign", "Campaign", "`appstore_index` sourcetype=apple:ads:campaign_settings earliest=-8d@d latest=now"
+    d.dropdown("campaign", "Campaign", "`appstore_index` sourcetype=apple:ads:campaign:settings earliest=-8d@d latest=now"
                " | stats count by campaign_name | fields campaign_name", "campaign_name")
     d.base(ads("campaign") + PER_DAY + "sum(spend_usd) as spend_usd sum(impressions) as impressions sum(taps) as taps"
            " sum(total_installs) as total_installs by _time app campaign_name")
@@ -419,13 +419,13 @@ def ad_performance():
 
     d.row(320, top("keyword", "keyword", "spend_usd", "Spend (USD)", "#f47230"),
           top("keyword", "keyword", "total_installs", "Installs", "#00b894"))
-    d.row(320, top("search_term", "search_term", "taps", "Taps", "#257de0"),
-          top("search_term", "search_term", "total_installs", "Installs", "#00b894"))
+    d.row(320, top("searchterm", "search_term", "taps", "Taps", "#257de0"),
+          top("searchterm", "search_term", "total_installs", "Installs", "#00b894"))
     d.row(220, (TABLE, "Campaigns", sums + " by app campaign_name" + rates + names, look))
     d.row(400, (TABLE, "Keywords", ads("keyword") + " " + sums + " by campaign_name keyword match_type" + rates + names, look))
-    d.row(400, (TABLE, "Search terms", ads("search_term") + ' | fillnull value="(not shown by Apple)" search_term '
+    d.row(400, (TABLE, "Search terms", ads("searchterm") + ' | fillnull value="(not shown by Apple)" search_term '
            + sums + " by campaign_name search_term" + rates + names, look))
-    d.row(220, (TABLE, "Campaign status and budget", "`appstore_index` sourcetype=apple:ads:campaign_settings"
+    d.row(220, (TABLE, "Campaign status and budget", "`appstore_index` sourcetype=apple:ads:campaign:settings"
                 " | dedup campaign_id sortby - _time | search campaign_name=\"$campaign$\""
                 ' | eval Seen=strftime(_time, "%F %H:%M"), system_status_reasons=mvjoin(\'system_status_reasons{}\', ", ")'
                 " | table campaign_name status display_status daily_budget currency system_status_reasons Seen"

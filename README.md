@@ -49,10 +49,10 @@ On a single Splunk server install both there. Choose an existing index for the d
 |---|---|---|
 | Daily sales and downloads | `apple:asc:sales` | noon UTC of the report date |
 | Daily subscription summary | `apple:asc:subscription` | noon UTC of the report date |
-| Daily subscription events | `apple:asc:subscription_event` | noon UTC of the report date |
+| Daily subscription events | `apple:asc:subscription:event` | noon UTC of the report date |
 | Analytics reports | `apple:asc:analytics` | noon UTC of the row's date |
 | Customer reviews | `apple:asc:review` | when the review was written |
-| Apps and versions | `apple:asc:app`, `apple:asc:version` | when it was collected |
+| Apps, version status and changes | `apple:asc:app`, `apple:asc:version` | when it was collected |
 | Users, open invitations and signing certificates | `apple:asc:user`, `apple:asc:certificate` | when it was collected |
 | Changes of all of these | `apple:asc:change` | when the add-on saw the change |
 
@@ -73,8 +73,8 @@ On a single Splunk server install both there. Choose an existing index for the d
 
 | Data | Sourcetype |
 |---|---|
-| Campaign, ad group, keyword and search term reports, daily per country | `apple:ads:campaign`, `apple:ads:ad_group`, `apple:ads:keyword`, `apple:ads:search_term` |
-| Campaign status and daily budget | `apple:ads:campaign_settings` |
+| Campaign, ad group, keyword and search term reports, daily per country | `apple:ads:campaign`, `apple:ads:adgroup`, `apple:ads:keyword`, `apple:ads:searchterm` |
+| Campaign status and daily budget | `apple:ads:campaign:settings` |
 | Changes of campaigns | `apple:ads:change` |
 
 The add-on only reads from Apple Ads. Dates are in the ad account's time zone, `_time` is noon UTC of that date.
@@ -90,7 +90,7 @@ sourcetype="apple:ads:campaign" | sort 0 - collected_at | dedup row_id
 ## Dashboards
 
 Install `appstore_insights` on the search head. It has nine pages: Overview, Revenue, Subscriptions, Discovery, Downloads,
-Ad Performance, Reviews and Versions, Changes and Access, and Data Check. Select **Apps and versions** in the App Store Connect input, the app
+Ad Performance, Reviews and Versions, Changes and Access, and Data Check. Select **Apps, version status and changes** in the App Store Connect input, the app
 filter needs it.
 
 - The dashboards look in every index you may search. To make them faster, set the macro `appstore_index`, for example to
@@ -172,6 +172,27 @@ uv pip install -p .venv pytest cryptography==44.0.2 urllib3==1.26.20 PySocks cer
 ./build.sh                          # needs ucc-gen on PATH, writes dist/
 .venv/bin/python -m pytest
 ```
+
+## Upgrading from TA-appstore 0.3.0 or older
+
+Four source types have new names without an underscore. New data arrives under the new names. To see older data under the
+new names too, put this into `props.conf` in the `local` folder of an app that is shared with all apps, on the search head:
+
+```
+[apple:asc:subscription_event]
+rename = apple:asc:subscription:event
+
+[apple:ads:ad_group]
+rename = apple:ads:adgroup
+
+[apple:ads:search_term]
+rename = apple:ads:searchterm
+
+[apple:ads:campaign_settings]
+rename = apple:ads:campaign:settings
+```
+
+Upgrade the add-on and the app together.
 
 ## License
 

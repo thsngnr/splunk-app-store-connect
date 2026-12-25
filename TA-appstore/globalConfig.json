@@ -287,7 +287,7 @@
                                     },
                                     {
                                         "value": "subscription_events",
-                                        "label": "Subscription events, daily (apple:asc:subscription_event)"
+                                        "label": "Subscription events, daily (apple:asc:subscription:event)"
                                     },
                                     {
                                         "value": "analytics",
@@ -428,7 +428,7 @@
                                     },
                                     {
                                         "value": "ad_groups",
-                                        "label": "Ad group report (apple:ads:ad_group)"
+                                        "label": "Ad group report (apple:ads:adgroup)"
                                     },
                                     {
                                         "value": "keywords",
@@ -436,11 +436,11 @@
                                     },
                                     {
                                         "value": "search_terms",
-                                        "label": "Search term report (apple:ads:search_term)"
+                                        "label": "Search term report (apple:ads:searchterm)"
                                     },
                                     {
                                         "value": "settings",
-                                        "label": "Campaign settings and changes (apple:ads:campaign_settings, :change)"
+                                        "label": "Campaign settings and changes (apple:ads:campaign:settings, :change)"
                                     }
                                 ]
                             }
@@ -581,7 +581,7 @@
     "meta": {
         "name": "TA-appstore",
         "restRoot": "TA_appstore",
-        "version": "0.3.1",
+        "version": "0.3.2",
         "displayName": "thsngnr Add-on for App Store Connect and Apple Ads",
         "schemaVersion": "0.0.10",
         "supportedThemes": [

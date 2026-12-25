@@ -8,11 +8,11 @@ from appstore_collectors import Snapshots, _digest, day_epoch, parse_day
 REPORTS = {
     # dataset: (sourcetype, path of the report)
     "campaigns": ("apple:ads:campaign", "campaigns"),
-    "ad_groups": ("apple:ads:ad_group", "adgroups"),
+    "ad_groups": ("apple:ads:adgroup", "adgroups"),
     "keywords": ("apple:ads:keyword", "keywords"),
-    "search_terms": ("apple:ads:search_term", "searchterms"),
+    "search_terms": ("apple:ads:searchterm", "searchterms"),
 }
-SETTINGS_SOURCETYPE = "apple:ads:campaign_settings"
+SETTINGS_SOURCETYPE = "apple:ads:campaign:settings"
 MAX_BACKFILL = 89  # Apple serves daily numbers for the last 90 days
 RECHECK_DAYS = 30  # Apple counts installs up to 30 days after the tap, so these days are read again
 
