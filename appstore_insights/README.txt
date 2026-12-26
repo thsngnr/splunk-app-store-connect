@@ -1,11 +1,11 @@
-App for App Store Connect and Apple Ads
+App Store Connect and Apple Ads App for Splunk
 
 Nine dashboards for downloads, proceeds, subscriptions, discovery, ad performance, reviews and changes, and five
 detections for Splunk Enterprise Security (all off by default).
 
 REQUIREMENTS
   Splunk Enterprise 10.2 or later.
-  Data collected by the add-on "TA-appstore" (Add-on for App Store Connect and Apple Ads).
+  Data collected by the add-on "TA-appstore" (App Store Connect and Apple Ads Add-on for Splunk).
 
 INSTALL
   1. Install the add-on TA-appstore first and collect some data. Choose "Apps, version status and changes" in its input.

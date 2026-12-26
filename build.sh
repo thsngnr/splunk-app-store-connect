@@ -2,8 +2,8 @@
 # Build dist/TA-appstore-<ver>.tar.gz and dist/appstore_insights-<ver>.tar.gz
 # Needs ucc-gen on PATH (pip install splunk-add-on-ucc-framework).
 set -euo pipefail
-VER=0.3.3
-APP_VER=0.4.3
+VER=0.3.4
+APP_VER=0.4.4
 cd "$(dirname "$0")"
 export COPYFILE_DISABLE=1   # macOS: no AppleDouble (._*) files, Splunkbase rejects them
 rm -rf build && mkdir -p dist

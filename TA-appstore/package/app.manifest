@@ -1,11 +1,11 @@
 {
     "schemaVersion": "2.0.0",
     "info": {
-        "title": "Add-on for App Store Connect and Apple Ads",
+        "title": "App Store Connect and Apple Ads Add-on for Splunk",
         "id": {
             "group": null,
             "name": "TA-appstore",
-            "version": "0.3.3"
+            "version": "0.3.4"
         },
         "author": [
             {
