@@ -1,4 +1,4 @@
-thsngnr Add-on for App Store Connect and Apple Ads
+Add-on for App Store Connect and Apple Ads
 
 Collects sales, subscriptions, analytics reports, customer reviews and version status from App Store Connect, and
 campaign reports from Apple Ads. The app "appstore_insights" shows the data on dashboards.
